@@ -76,6 +76,17 @@ Jedes Item kann als **verliehen** oder **in Benutzung** markiert werden — mit 
 
 Der Status ist Teil des JSON-Backups (`/api/v1/export/json`).
 
+## 🖨️ Etiketten drucken (Dymo LabelWriter)
+
+Im QR-Dialog unter 🏷️ kann zwischen **A4** und **DYMO-Formaten** gewählt werden (57×32, 89×28, 89×36 mm). Der DYMO-Modus druckt maßstabsgetreu: QR links, Name + Ort rechts, ohne URL-Zeile.
+
+1. **Treiber:** DYMO Connect for Desktop von support.dymo.com installieren (der LabelWriter 450 wird per USB erkannt).
+2. Passende Rolle einlegen — empfohlen für QR-Labels: **30334 Mehrzweck (57×32 mm)**; für schmale Labels das Adressformat 30252 (89×28 mm).
+3. In VaultGrid 🏷️ → Format-Chip „DYMO 57×32" wählen → 🖨️ Drucken.
+4. Im Druckdialog: Drucker = LabelWriter, Etikettenformat = dieselbe Größe, Skalierung **100 %**. Kommt das Label gedreht raus, im Dialog Querformat ↔ Hochformat wechseln.
+
+Der LabelWriter 450 druckt max. 56 mm quer zum Druckkopf; alle drei angebotenen Formate bleiben darunter.
+
 ## 🌙 Dark Mode & frisches UI
 
 - **Dark Mode** mit Umschalter ☀️/🌙 oben rechts in der Kopfzeile. Beim ersten Öffnen gilt die **Systemeinstellung** des Geräts; die manuelle Wahl wird pro Gerät gespeichert und beim Laden flackerfrei angewendet.
