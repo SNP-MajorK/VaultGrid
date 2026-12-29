@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../api";
-import type { Item, ItemImage } from "../types";
+import type { Furniture, Item, ItemImage, LocationTree, Slot } from "../types";
 import QrLabelModal from "../QrLabel";
 
 export default function ItemPage({
@@ -28,6 +28,14 @@ export default function ItemPage({
   const [lentTo, setLentTo] = useState("");
   const [lentWhere, setLentWhere] = useState("");
 
+  // Lagerort-Auswahl (Bearbeitungsmodus)
+  const [tree, setTree] = useState<LocationTree[] | null>(null);
+  const [selLoc, setSelLoc] = useState<number | null>(null);
+  const [selFur, setSelFur] = useState<number | null>(null);
+  const [selSlot, setSelSlot] = useState<number | null>(null);
+  const [furnList, setFurnList] = useState<Furniture[]>([]);
+  const [slotList, setSlotList] = useState<Slot[]>([]);
+
   const load = () => {
     api
       .getItem(itemId)
@@ -47,6 +55,59 @@ export default function ItemPage({
 
   useEffect(load, [itemId]);
 
+  const startEdit = () => {
+    setSelLoc(item?.location_id ?? null);
+    setSelSlot(item?.slot_id ?? null);
+    setSelFur(null);
+    if (item?.slot_id != null) {
+      api.getSlot(item.slot_id)
+        .then(async (s) => {
+          setSelFur((cur) => cur ?? s.furniture_id);
+          if (item.location_id == null) {
+            // Altbestand ohne location_id: Ort über Möbel ableiten
+            const f = await api.getFurniture(s.furniture_id);
+            setSelLoc((cur) => cur ?? f.location_id);
+          }
+        })
+        .catch(() => {});
+    }
+    if (tree == null) api.locationTree().then(setTree).catch(() => {});
+    setEditing(true);
+  };
+
+  useEffect(() => {
+    if (!editing || selLoc == null) return;
+    let cancelled = false;
+    const ids = subtreeIds(tree ?? [], selLoc);
+    Promise.all(ids.map((i) => api.furniture(i)))
+      .then((lists) => {
+        if (cancelled) return;
+        const f = lists.flat();
+        setFurnList(f);
+        setSelFur((cur) => (cur != null && f.some((x) => x.id === cur) ? cur : null));
+      })
+      .catch(() => !cancelled && setFurnList([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [editing, selLoc, tree]);
+
+  useEffect(() => {
+    if (!editing || selFur == null) return;
+    let cancelled = false;
+    api
+      .slots(selFur)
+      .then((s) => {
+        if (cancelled) return;
+        setSlotList(s);
+        setSelSlot((cur) => (cur != null && s.some((x) => x.id === cur) ? cur : null));
+      })
+      .catch(() => !cancelled && setSlotList([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [editing, selFur]);
+
   const save = async () => {
     setBusy(true);
     try {
@@ -57,6 +118,12 @@ export default function ItemPage({
         notes: notes || null,
         tags: tagsText.split(",").map((t) => t.trim()).filter(Boolean),
       };
+      if (selSlot != null) {
+        payload.slot_id = selSlot; // Backend zieht den Ort automatisch mit nach
+      } else {
+        payload.slot_id = null;
+        payload.location_id = selLoc;
+      }
       if (lent) {
         payload.lent_to = lentTo.trim() || null;
         payload.lent_where = lentWhere.trim() || null;
@@ -99,6 +166,8 @@ export default function ItemPage({
     load();
     onChanged();
   };
+
+  const locNames = tree ? locNameMap(tree) : {};
 
   if (error)
     return (
@@ -179,7 +248,7 @@ export default function ItemPage({
           </dl>
           <div className="mt-4 flex gap-3">
             <button
-              onClick={() => setEditing(true)}
+              onClick={startEdit}
               className="flex-1 rounded-xl bg-vault-800 dark:bg-sky-600 py-3 font-semibold text-white"
             >
               ✏️ Bearbeiten
@@ -216,6 +285,60 @@ export default function ItemPage({
               onChange={(e) => setQuantity(parseInt(e.target.value || "0", 10))}
             />
           </Field>
+
+          <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3">
+            <p className="mb-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
+              📍 Lagerort {item.path_str && <span className="font-normal text-slate-500 dark:text-slate-400">· aktuell: {item.path_str}</span>}
+            </p>
+            <div className="space-y-3">
+              <Field label="Ort / Raum">
+                <select
+                  className={inputCls}
+                  value={selLoc ?? ""}
+                  onChange={(e) => {
+                    setSelLoc(e.target.value ? Number(e.target.value) : null);
+                    setSelFur(null);
+                    setSelSlot(null);
+                  }}
+                >
+                  <option value="">— Ort wählen —</option>
+                  {tree && flatLocs(tree).map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+                </select>
+              </Field>
+              {selLoc != null && (
+                <Field label="Möbel (optional)">
+                  <select
+                    className={inputCls}
+                    value={selFur ?? ""}
+                    onChange={(e) => {
+                      setSelFur(e.target.value ? Number(e.target.value) : null);
+                      setSelSlot(null);
+                    }}
+                  >
+                    <option value="">— direkt am Ort —</option>
+                    {furnList.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name}
+                        {f.location_id !== selLoc ? ` (${locNames[Number(f.location_id)] ?? "?"})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
+              {selFur != null && (
+                <Field label="Fach / Schublade (optional)">
+                  <select
+                    className={inputCls}
+                    value={selSlot ?? ""}
+                    onChange={(e) => setSelSlot(e.target.value ? Number(e.target.value) : null)}
+                  >
+                    <option value="">— kein Fach —</option>
+                    {flatSlots(slotList).map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+                  </select>
+                </Field>
+              )}
+            </div>
+          </div>
           <Field label="Notizen">
             <textarea className={inputCls} rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </Field>
@@ -258,7 +381,7 @@ export default function ItemPage({
           <div className="flex gap-3">
             <button
               onClick={save}
-              disabled={busy || !name.trim()}
+              disabled={busy || !name.trim() || (selSlot == null && selLoc == null)}
               className="flex-1 rounded-xl bg-vault-800 dark:bg-sky-600 py-3 font-semibold text-white disabled:opacity-50"
             >
               Speichern
@@ -287,6 +410,54 @@ export default function ItemPage({
 
 const inputCls =
   "w-full rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2 text-base outline-none focus:border-vault-700 focus:ring-2 focus:ring-vault-700/20 dark:focus:border-sky-400 dark:focus:ring-sky-400/20";
+
+function subtreeIds(nodes: LocationTree[], rootId: number): number[] {
+  const find = (ns: LocationTree[]): LocationTree | null => {
+    for (const n of ns) {
+      if (n.id === rootId) return n;
+      const r = find(n.children ?? []);
+      if (r) return r;
+    }
+    return null;
+  };
+  const ids: number[] = [];
+  const collect = (n: LocationTree) => {
+    ids.push(n.id);
+    (n.children ?? []).forEach(collect);
+  };
+  const node = find(nodes);
+  if (node) collect(node);
+  return ids;
+}
+
+function locNameMap(nodes: LocationTree[], acc: Record<number, string> = {}): Record<number, string> {
+  for (const n of nodes) {
+    acc[n.id] = n.name;
+    locNameMap(n.children ?? [], acc);
+  }
+  return acc;
+}
+
+function flatLocs(nodes: LocationTree[], depth = 0): { id: number; label: string }[] {
+  return nodes.flatMap((n) => [
+    { id: n.id, label: `${"— ".repeat(depth)}${n.name}` },
+    ...flatLocs(n.children ?? [], depth + 1),
+  ]);
+}
+
+function flatSlots(slots: Slot[]): { id: number; label: string }[] {
+  const byId = new Map(slots.map((s) => [s.id, s]));
+  const depthOf = (s: Slot) => {
+    let d = 0;
+    let cur: Slot | undefined = s;
+    while (cur?.parent_slot_id != null && byId.has(cur.parent_slot_id)) {
+      cur = byId.get(cur.parent_slot_id);
+      d++;
+    }
+    return d;
+  };
+  return slots.map((s) => ({ id: s.id, label: `${"— ".repeat(depthOf(s))}${s.name}` }));
+}
 
 function Row({ label, value }: { label: string; value: string }) {
   return (

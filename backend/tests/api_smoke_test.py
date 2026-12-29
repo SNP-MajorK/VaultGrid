@@ -227,5 +227,22 @@ r = c.get(f"{V1}/search/places", params={"q": ""})
 check("orte-suche leer liefert leer", r.status_code == 200 and r.json()["results"] == [], r.text)
 c.delete(f"{V1}/locations/{os_loc}")
 
+# --- 21. Gegenstand nachtraeglich umlagern ---
+mv_old = c.post(f"{V1}/locations", json={"name": "Umlagern-Alt"}).json()["id"]
+mv_loc = c.post(f"{V1}/locations", json={"name": "Umlagern-Neu"}).json()["id"]
+mv_fur = c.post(f"{V1}/furniture", json={"location_id": mv_loc, "name": "Regal Neu"}).json()["id"]
+mv_slot = c.post(f"{V1}/slots", json={"furniture_id": mv_fur, "name": "Boden Neu"}).json()["id"]
+mv_item = c.post(f"{V1}/items", json={"name": "Umzugskarton", "location_id": mv_old}).json()["id"]
+it = c.patch(f"{V1}/items/{mv_item}", json={"slot_id": mv_slot}).json()
+check("umlagern: neuer Pfad", "Umlagern-Neu" in it["path_str"] and "Regal Neu" in it["path_str"] and "Boden Neu" in it["path_str"], str(it))
+check("umlagern: Ort automatisch synchron", it["location_id"] == mv_loc, str(it))
+bad = c.patch(f"{V1}/items/{mv_item}", json={"location_id": mv_old})
+check("umlagern: Ort-Kollision am Fach wird abgelehnt", bad.status_code == 400, str(bad.status_code))
+it = c.patch(f"{V1}/items/{mv_item}", json={"slot_id": None, "location_id": mv_old}).json()
+check("umlagern: zurueck direkt an Ort", it["slot_id"] is None and it["location_id"] == mv_old and it["path_str"].endswith("Umlagern-Alt"), str(it))
+c.delete(f"{V1}/items/{mv_item}")
+c.delete(f"{V1}/locations/{mv_loc}")
+c.delete(f"{V1}/locations/{mv_old}")
+
 print(f"\n{ok} PASS / {fail} FAIL")
 sys.exit(1 if fail else 0)

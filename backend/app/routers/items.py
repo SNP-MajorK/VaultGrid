@@ -121,7 +121,16 @@ def update(item_id: int, payload: schemas.ItemUpdate, db: Session = Depends(get_
     tags = data.pop("tags", None)
     clear_lent = data.pop("clear_lent", False)
     if "location_id" in data or "slot_id" in data:
-        _validate_place(db, data.get("location_id", item.location_id), data.get("slot_id", item.slot_id))
+        new_slot = data.get("slot_id", item.slot_id)
+        _validate_place(db, data.get("location_id", item.location_id), new_slot)
+        if new_slot:
+            slot = db.get(models.Slot, new_slot)
+            furn = db.get(models.Furniture, slot.furniture_id) if slot and slot.furniture_id else None
+            if furn is None:
+                raise HTTPException(400, "Slot hängt an keinem Möbel")
+            if data.get("location_id") and data["location_id"] != furn.location_id:
+                raise HTTPException(400, "Das Fach liegt in einem anderen Ort")
+            data["location_id"] = furn.location_id  # Ort immer synchron zum Fach
     for k, v in data.items():
         setattr(item, k, v)
     if clear_lent:

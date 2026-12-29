@@ -97,6 +97,10 @@ Der LabelWriter 450 druckt max. 56 mm quer zum Druckkopf; alle angebotenen Forma
 
 Die Suche hat zusätzlich den Abschnitt **„📍 Lagerorte mit passenden Objekten“**: Er findet die Fächer, Möbel und Orte, in denen Gegenstände liegen, deren Name/Code/Notizen/Tag zum Suchwort passen — inklusive Anzahl und Beispiel-Namen. Ein Tipp auf ein Ergebnis öffnet direkt den betreffenden Knoten im Einstellungs-Baum. API: `GET /api/v1/search/places?q=…&tag=…`.
 
+## 📦 Gegenstand umlagern
+
+Im Gegenstand unter **Bearbeiten → 📍 Lagerort** lässt sich der Aufbewahrungsort jederzeit ändern: erst Ort/Raum, dann Möbel und Fach wählen. Wer ein Gegenstand nur am Raum (nicht im Fach) lagern will, lässt Möbel/Fach auf „— direkt am Ort —“ bzw. „— kein Fach —“. Der übergeordnete Ort wird automatisch zum gewählten Fach synchronisiert.
+
 ## Backup
 
 Alles persistente liegt in zwei Docker-Volumes:
