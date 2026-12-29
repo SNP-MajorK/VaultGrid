@@ -78,13 +78,13 @@ export default function PlacesPage({
   return (
     <div className="p-4">
       {/* Breadcrumbs */}
-      <nav className="mb-3 flex flex-wrap items-center gap-1 text-sm text-slate-500">
+      <nav className="mb-3 flex flex-wrap items-center gap-1 text-sm text-slate-500 dark:text-slate-400">
         {stack.map((c, i) => (
           <span key={i} className="flex items-center gap-1">
             {i > 0 && <span>›</span>}
             <button
               onClick={() => goToDepth(i)}
-              className={i === stack.length - 1 ? "font-semibold text-slate-800" : "text-vault-700"}
+              className={i === stack.length - 1 ? "font-semibold text-slate-800 dark:text-slate-100" : "text-vault-700 dark:text-sky-300"}
             >
               {c.kind === "root" ? "🏠 Haus" : c.name}
             </button>
@@ -158,16 +158,16 @@ function LentList({ openItem }: { openItem: (id: number) => void }) {
           <li key={it.id}>
             <button
               onClick={() => openItem(it.id)}
-              className="w-full rounded-xl border border-amber-300 bg-amber-50 p-3 text-left active:bg-amber-100"
+              className="w-full rounded-xl border border-amber-300 dark:border-amber-500/50 bg-amber-50 dark:bg-amber-400/10 p-3 text-left active:bg-amber-100"
             >
-              <p className="font-semibold text-amber-900">{it.name}</p>
-              <p className="text-sm text-amber-800">
+              <p className="font-semibold text-amber-900 dark:text-amber-100">{it.name}</p>
+              <p className="text-sm text-amber-800 dark:text-amber-200">
                 {it.lent_to ? `verliehen an ${it.lent_to}` : "in Benutzung"}
                 {it.lent_where ? ` · 📍 ${it.lent_where}` : ""}
                 {it.lent_at ? ` · seit ${new Date(it.lent_at).toLocaleDateString("de-DE")}` : ""}
               </p>
               {it.path_str && (
-                <p className="truncate text-xs text-amber-600">gehört nach: {it.path_str}</p>
+                <p className="truncate text-xs text-amber-600 dark:text-amber-400">gehört nach: {it.path_str}</p>
               )}
             </button>
           </li>
@@ -233,39 +233,39 @@ function TagsManager() {
 
   return (
     <div className="mt-6">
-      {error && <p className="mb-2 text-sm text-red-600">{error}</p>}
+      {error && <p className="mb-2 text-sm text-red-600 dark:text-red-400">{error}</p>}
       <SectionTitle>
         🏷️ Tags
-        <button onClick={() => setAdding((a) => !a)} className="float-right text-sm font-normal text-vault-700">
+        <button onClick={() => setAdding((a) => !a)} className="float-right text-sm font-normal text-vault-700 dark:text-sky-300">
           + Tag
         </button>
       </SectionTitle>
       {adding && (
         <div className="mb-2 flex gap-2">
           <input
-            className="flex-1 rounded-lg border border-slate-300 px-3 py-2"
+            className="flex-1 rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2"
             placeholder="z. B. ausleihen"
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && add()}
           />
-          <button onClick={add} className="rounded-lg bg-vault-800 px-4 text-white">
+          <button onClick={add} className="rounded-lg bg-vault-800 dark:bg-sky-600 px-4 text-white">
             OK
           </button>
         </div>
       )}
-      {tags === null && <p className="text-sm text-slate-500">Lade …</p>}
+      {tags === null && <p className="text-sm text-slate-500 dark:text-slate-400">Lade …</p>}
       {tags !== null && tags.length === 0 && (
-        <p className="text-sm text-slate-400">Noch keine Tags — oben „+ Tag" anlegen.</p>
+        <p className="text-sm text-slate-400 dark:text-slate-500">Noch keine Tags — oben „+ Tag" anlegen.</p>
       )}
       <div className="flex flex-wrap gap-2">
         {(tags ?? []).map((t) => (
-          <div key={t.id} className="rounded-full bg-white px-3 py-1.5 text-sm shadow-sm">
+          <div key={t.id} className="rounded-full bg-white dark:bg-slate-900 px-3 py-1.5 text-sm shadow-sm">
             {editId === t.id ? (
               <span className="flex items-center gap-1.5">
                 <input
                   autoFocus
-                  className="w-32 rounded border border-slate-300 px-1.5 py-0.5 text-sm"
+                  className="w-32 rounded border border-slate-300 dark:border-slate-600 px-1.5 py-0.5 text-sm"
                   defaultValue={t.name}
                   onChange={(e) => setEditName(e.target.value)}
                   onKeyDown={(e) => {
@@ -273,26 +273,26 @@ function TagsManager() {
                     if (e.key === "Escape") setEditId(null);
                   }}
                 />
-                <button onClick={() => rename(t.id)} className="font-semibold text-vault-700">
+                <button onClick={() => rename(t.id)} className="font-semibold text-vault-700 dark:text-sky-300">
                   OK
                 </button>
               </span>
             ) : (
               <span className="flex items-center gap-2">
                 <span className="font-medium">
-                  #{t.name} <span className="text-xs text-slate-400">· {t.item_count}</span>
+                  #{t.name} <span className="text-xs text-slate-400 dark:text-slate-500">· {t.item_count}</span>
                 </span>
                 <button
                   onClick={() => {
                     setEditName(t.name);
                     setEditId(t.id);
                   }}
-                  className="text-vault-700"
+                  className="text-vault-700 dark:text-sky-300"
                   title="Umbenennen"
                 >
                   ✏️
                 </button>
-                <button onClick={() => remove(t)} className="text-red-600" title="Löschen">
+                <button onClick={() => remove(t)} className="text-red-600 dark:text-red-400" title="Löschen">
                   🗑
                 </button>
               </span>
@@ -300,7 +300,7 @@ function TagsManager() {
           </div>
         ))}
       </div>
-      <p className="mt-2 text-xs text-slate-400">
+      <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
         Umbenennen wirkt auf alle Items sofort — nützliche Gruppennamen lassen sich so pflegen.
       </p>
     </div>
@@ -424,40 +424,40 @@ function LocationView({
 
   return (
     <div>
-      {error && <p className="mb-2 text-sm text-red-600">{error}</p>}
+      {error && <p className="mb-2 text-sm text-red-600 dark:text-red-400">{error}</p>}
 
       <SectionTitle>
         {locationId == null ? "Etagen & Räume" : "Unter-Orte"}
-        <button onClick={() => setAddingLoc((a) => !a)} className="float-right text-sm font-normal text-vault-700">
+        <button onClick={() => setAddingLoc((a) => !a)} className="float-right text-sm font-normal text-vault-700 dark:text-sky-300">
           {locationId == null ? "+ Etage / Bereich" : "+ Unter-Ort"}
         </button>
       </SectionTitle>
       {addingLoc && (
         <div className="mb-2 flex gap-2">
           <input
-            className="flex-1 rounded-lg border border-slate-300 px-3 py-2"
+            className="flex-1 rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2"
             placeholder={locationId == null ? "z. B. 2.OG oder Dachboden" : "z. B. Abstellkammer"}
             value={locName}
             onChange={(e) => setLocName(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && addLocation()}
           />
-          <button onClick={addLocation} className="rounded-lg bg-vault-800 px-4 text-white">
+          <button onClick={addLocation} className="rounded-lg bg-vault-800 dark:bg-sky-600 px-4 text-white">
             OK
           </button>
         </div>
       )}
-      {children.length === 0 && tree === null && <p className="text-sm text-slate-500">Lade …</p>}
+      {children.length === 0 && tree === null && <p className="text-sm text-slate-500 dark:text-slate-400">Lade …</p>}
       {children.length === 0 && tree !== null && (
-        <p className="text-sm text-slate-400">Noch keine — oben „+ {locationId == null ? "Etage / Bereich" : "Unter-Ort"}" tippen.</p>
+        <p className="text-sm text-slate-400 dark:text-slate-500">Noch keine — oben „+ {locationId == null ? "Etage / Bereich" : "Unter-Ort"}" tippen.</p>
       )}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {children.map((c) => (
-          <div key={c.id} className="rounded-xl bg-white p-3 shadow-sm">
+          <div key={c.id} className="rounded-xl bg-white dark:bg-slate-900 p-3 shadow-sm">
             {editLocId === c.id ? (
               <div className="flex gap-1.5">
                 <input
                   autoFocus
-                  className="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+                  className="min-w-0 flex-1 rounded-lg border border-slate-300 dark:border-slate-600 px-2 py-1.5 text-sm"
                   defaultValue={c.name}
                   onChange={(e) => setEditLocName(e.target.value)}
                   onKeyDown={(e) => {
@@ -465,7 +465,7 @@ function LocationView({
                     if (e.key === "Escape") setEditLocId(null);
                   }}
                 />
-                <button onClick={() => renameLocation(c.id)} className="rounded-lg bg-vault-800 px-2.5 text-sm text-white">
+                <button onClick={() => renameLocation(c.id)} className="rounded-lg bg-vault-800 dark:bg-sky-600 px-2.5 text-sm text-white">
                   OK
                 </button>
               </div>
@@ -473,11 +473,11 @@ function LocationView({
               <>
                 <button onClick={() => onOpenLocation(c.id, c.name)} className="block w-full text-left">
                   <span className="block font-semibold">🚪 {c.name}</span>
-                  <span className="mt-1 block text-xs font-normal text-slate-400">
+                  <span className="mt-1 block text-xs font-normal text-slate-400 dark:text-slate-500">
                     {countLocations(c)} Orte · {countFurniture(c)} Möbel
                   </span>
                 </button>
-                <div className="mt-2 flex items-center gap-3 border-t border-slate-100 pt-1.5 text-xs text-vault-700">
+                <div className="mt-2 flex items-center gap-3 border-t border-slate-100 dark:border-slate-800 pt-1.5 text-xs text-vault-700 dark:text-sky-300">
                   <button
                     onClick={() => {
                       setEditLocId(c.id);
@@ -489,7 +489,7 @@ function LocationView({
                   <button onClick={() => showQr("l", c.id, c.name)} className="ml-auto" title="QR-Label">
                     🏷️
                   </button>
-                  <button onClick={() => removeLocation(c)} className="text-red-600">
+                  <button onClick={() => removeLocation(c)} className="text-red-600 dark:text-red-400">
                     🗑
                   </button>
                 </div>
@@ -503,33 +503,33 @@ function LocationView({
         <>
           <SectionTitle>
             Möbel & Stauraum
-            <button onClick={() => setAdding((a) => !a)} className="float-right text-sm font-normal text-vault-700">
+            <button onClick={() => setAdding((a) => !a)} className="float-right text-sm font-normal text-vault-700 dark:text-sky-300">
               + Möbel
             </button>
           </SectionTitle>
           {adding && (
             <div className="mb-2 flex gap-2">
               <input
-                className="flex-1 rounded-lg border border-slate-300 px-3 py-2"
+                className="flex-1 rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2"
                 placeholder="z. B. Wandschrank"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && addFurniture()}
               />
-              <button onClick={addFurniture} className="rounded-lg bg-vault-800 px-4 text-white">
+              <button onClick={addFurniture} className="rounded-lg bg-vault-800 dark:bg-sky-600 px-4 text-white">
                 OK
               </button>
             </div>
           )}
-          {furniture.length === 0 && <p className="text-sm text-slate-400">Noch keine Möbel hier.</p>}
+          {furniture.length === 0 && <p className="text-sm text-slate-400 dark:text-slate-500">Noch keine Möbel hier.</p>}
           <ul className="space-y-2">
             {furniture.map((f) => (
-              <li key={f.id} className="rounded-xl bg-white shadow-sm">
+              <li key={f.id} className="rounded-xl bg-white dark:bg-slate-900 shadow-sm">
                 {editFurId === f.id ? (
                   <div className="flex gap-1.5 p-2.5">
                     <input
                       autoFocus
-                      className="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+                      className="min-w-0 flex-1 rounded-lg border border-slate-300 dark:border-slate-600 px-2 py-1.5 text-sm"
                       defaultValue={f.name}
                       onChange={(e) => setEditFurName(e.target.value)}
                       onKeyDown={(e) => {
@@ -537,7 +537,7 @@ function LocationView({
                         if (e.key === "Escape") setEditFurId(null);
                       }}
                     />
-                    <button onClick={() => renameFurniture(f.id)} className="rounded-lg bg-vault-800 px-2.5 text-sm text-white">
+                    <button onClick={() => renameFurniture(f.id)} className="rounded-lg bg-vault-800 dark:bg-sky-600 px-2.5 text-sm text-white">
                       OK
                     </button>
                   </div>
@@ -548,11 +548,11 @@ function LocationView({
                       className="flex w-full items-center justify-between p-4 text-left active:bg-slate-50"
                     >
                       <span className="font-semibold">🗄️ {f.name}</span>
-                      <span className="text-xs text-slate-400">
+                      <span className="text-xs text-slate-400 dark:text-slate-500">
                         {f.slot_count} Fächer · {f.item_count} Items
                       </span>
                     </button>
-                    <div className="flex items-center gap-3 border-t border-slate-100 px-4 py-1.5 text-xs text-vault-700">
+                    <div className="flex items-center gap-3 border-t border-slate-100 dark:border-slate-800 px-4 py-1.5 text-xs text-vault-700 dark:text-sky-300">
                       <button
                         onClick={() => {
                           setEditFurId(f.id);
@@ -564,7 +564,7 @@ function LocationView({
                       <button onClick={() => showQr("f", f.id, f.name)} className="ml-auto" title="QR-Label">
                         🏷️
                       </button>
-                      <button onClick={() => removeFurniture(f)} className="text-red-600">
+                      <button onClick={() => removeFurniture(f)} className="text-red-600 dark:text-red-400">
                         🗑 Löschen
                       </button>
                     </div>
@@ -580,7 +580,7 @@ function LocationView({
           {onAddItem && (
             <button
               onClick={onAddItem}
-              className="mt-4 w-full rounded-xl border-2 border-dashed border-vault-700 py-3 font-semibold text-vault-700"
+              className="mt-4 w-full rounded-xl border-2 border-dashed border-vault-700 dark:border-sky-500 py-3 font-semibold text-vault-700 dark:text-sky-300"
             >
               + Item direkt hier erfassen
             </button>
@@ -596,14 +596,14 @@ function DirectItems({ locationId, openItem }: { locationId: number; openItem: (
   useEffect(() => {
     api.items({ location_id: locationId }).then(setItems).catch(() => setItems([]));
   }, [locationId]);
-  if (items.length === 0) return <p className="text-sm text-slate-400">Keine Items direkt im Raum.</p>;
+  if (items.length === 0) return <p className="text-sm text-slate-400 dark:text-slate-500">Keine Items direkt im Raum.</p>;
   return (
     <ul className="space-y-2">
       {items.map((it) => (
         <li key={it.id}>
           <button
             onClick={() => openItem(it.id)}
-            className="w-full rounded-xl bg-white p-3 text-left text-sm shadow-sm"
+            className="w-full rounded-xl bg-white dark:bg-slate-900 p-3 text-left text-sm shadow-sm"
           >
             📦 {it.name}
           </button>
@@ -634,7 +634,7 @@ function FurnitureView({
   }, [furnitureId]);
   useEffect(reload, [reload]);
 
-  if (!furniture) return <p className="text-sm text-slate-500">Lade …</p>;
+  if (!furniture) return <p className="text-sm text-slate-500 dark:text-slate-400">Lade …</p>;
 
   const roots = slots.filter((s) => s.parent_slot_id == null);
   const grid = furniture.grid_rows && furniture.grid_cols;
@@ -647,18 +647,18 @@ function FurnitureView({
 
   return (
     <div>
-      <p className="mb-3 text-sm text-slate-500">{furniture.notes || "Fächer antippen für Inhalt."}</p>
+      <p className="mb-3 text-sm text-slate-500 dark:text-slate-400">{furniture.notes || "Fächer antippen für Inhalt."}</p>
 
       <button
         onClick={() => showQr("f", furniture.id, furniture.name)}
-        className="mb-3 text-sm text-vault-700"
+        className="mb-3 text-sm text-vault-700 dark:text-sky-300"
       >
         🏷️ QR-Label für dieses Möbel
       </button>
 
       <SectionTitle>
         Fächer
-        <button onClick={() => setAdding((a) => !a)} className="float-right text-sm font-normal text-vault-700">
+        <button onClick={() => setAdding((a) => !a)} className="float-right text-sm font-normal text-vault-700 dark:text-sky-300">
           + Fach
         </button>
       </SectionTitle>
@@ -687,10 +687,10 @@ function FurnitureView({
               <button
                 key={slot.id}
                 onClick={() => onOpenSlot(slot.id, slot.name)}
-                className="min-h-20 rounded-xl bg-white p-2 text-left shadow-sm active:bg-slate-50"
+                className="min-h-20 rounded-xl bg-white dark:bg-slate-900 p-2 text-left shadow-sm active:bg-slate-50"
               >
                 <span className="block text-sm font-semibold leading-tight">{slot.name}</span>
-                <span className="text-xs text-slate-400">
+                <span className="text-xs text-slate-400 dark:text-slate-500">
                   {SLOT_TYPE_LABEL[slot.slot_type]}
                   {slot.item_count > 0 && ` · ${slot.item_count} 📦`}
                   {slot.child_count > 0 && ` · ${slot.child_count} 🗃️`}
@@ -699,7 +699,7 @@ function FurnitureView({
             ) : (
               <div
                 key={`empty-${i}`}
-                className="min-h-20 rounded-xl border border-dashed border-slate-300 bg-slate-50"
+                className="min-h-20 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800"
               />
             );
           })}
@@ -711,13 +711,13 @@ function FurnitureView({
           <li key={s.id}>
             <button
               onClick={() => onOpenSlot(s.id, s.name)}
-              className="flex w-full items-center justify-between rounded-xl bg-white p-3.5 text-left shadow-sm active:bg-slate-50"
+              className="flex w-full items-center justify-between rounded-xl bg-white dark:bg-slate-900 p-3.5 text-left shadow-sm active:bg-slate-50"
             >
               <span>
                 {slotIcon(s.slot_type)} {s.name}
-                {s.code && <span className="ml-2 text-xs text-slate-400">[{s.code}]</span>}
+                {s.code && <span className="ml-2 text-xs text-slate-400 dark:text-slate-500">[{s.code}]</span>}
               </span>
-              <span className="text-xs text-slate-400">
+              <span className="text-xs text-slate-400 dark:text-slate-500">
                 {SLOT_TYPE_LABEL[s.slot_type]}
                 {s.item_count > 0 && ` · ${s.item_count} 📦`}
                 {s.child_count > 0 && ` · ${s.child_count} 🗃️`}
@@ -727,7 +727,7 @@ function FurnitureView({
         ))}
       </ul>
       {slots.length === 0 && !adding && (
-        <p className="text-sm text-slate-400">Noch keine Fächer — oben „+ Fach“ tippen.</p>
+        <p className="text-sm text-slate-400 dark:text-slate-500">Noch keine Fächer — oben „+ Fach“ tippen.</p>
       )}
     </div>
   );
@@ -796,15 +796,15 @@ function SlotView({
 
   return (
     <div>
-      {error && <p className="mb-2 text-sm text-red-600">{error}</p>}
+      {error && <p className="mb-2 text-sm text-red-600 dark:text-red-400">{error}</p>}
 
       {slot && (
-        <div className="mb-3 rounded-xl bg-white p-3 shadow-sm">
+        <div className="mb-3 rounded-xl bg-white dark:bg-slate-900 p-3 shadow-sm">
           {editing ? (
             <div className="flex gap-1.5">
               <input
                 autoFocus
-                className="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+                className="min-w-0 flex-1 rounded-lg border border-slate-300 dark:border-slate-600 px-2 py-1.5 text-sm"
                 defaultValue={slot.name}
                 onChange={(e) => setEditName(e.target.value)}
                 onKeyDown={(e) => {
@@ -812,7 +812,7 @@ function SlotView({
                   if (e.key === "Escape") setEditing(false);
                 }}
               />
-              <button onClick={rename} className="rounded-lg bg-vault-800 px-2.5 text-sm text-white">
+              <button onClick={rename} className="rounded-lg bg-vault-800 dark:bg-sky-600 px-2.5 text-sm text-white">
                 OK
               </button>
             </div>
@@ -820,9 +820,9 @@ function SlotView({
             <>
               <p className="font-semibold">
                 {slotIcon(slot.slot_type)} {slot.name}
-                {slot.code && <span className="ml-2 text-xs font-normal text-slate-400">[{slot.code}]</span>}
+                {slot.code && <span className="ml-2 text-xs font-normal text-slate-400 dark:text-slate-500">[{slot.code}]</span>}
               </p>
-              <div className="mt-1.5 flex items-center gap-3 border-t border-slate-100 pt-1.5 text-xs text-vault-700">
+              <div className="mt-1.5 flex items-center gap-3 border-t border-slate-100 dark:border-slate-800 pt-1.5 text-xs text-vault-700 dark:text-sky-300">
                 <button
                   onClick={() => {
                     setEditName(slot.name);
@@ -834,7 +834,7 @@ function SlotView({
                 <button onClick={() => showQr("s", slotId, slot.name)} className="ml-auto" title="QR-Label">
                   🏷️
                 </button>
-                <button onClick={remove} className="text-red-600">
+                <button onClick={remove} className="text-red-600 dark:text-red-400">
                   🗑 Fach löschen
                 </button>
               </div>
@@ -851,13 +851,13 @@ function SlotView({
               <li key={s.id}>
                 <button
                   onClick={() => onOpenSlot(s.id, s.name)}
-                  className="flex w-full items-center justify-between rounded-xl bg-white p-3.5 text-left shadow-sm active:bg-slate-50"
+                  className="flex w-full items-center justify-between rounded-xl bg-white dark:bg-slate-900 p-3.5 text-left shadow-sm active:bg-slate-50"
                 >
                   <span>
                     {slotIcon(s.slot_type)} {s.name}
-                    {s.code && <span className="ml-2 text-xs text-slate-400">[{s.code}]</span>}
+                    {s.code && <span className="ml-2 text-xs text-slate-400 dark:text-slate-500">[{s.code}]</span>}
                   </span>
-                  <span className="text-xs text-slate-400">
+                  <span className="text-xs text-slate-400 dark:text-slate-500">
                     {s.item_count > 0 && `${s.item_count} 📦`}
                     {s.child_count > 0 && ` ${s.child_count} 🗃️`}
                   </span>
@@ -869,22 +869,22 @@ function SlotView({
       )}
 
       <SectionTitle>Items in diesem Fach</SectionTitle>
-      {items.length === 0 && <p className="text-sm text-slate-400">Noch keine Items hier.</p>}
+      {items.length === 0 && <p className="text-sm text-slate-400 dark:text-slate-500">Noch keine Items hier.</p>}
       <ul className="space-y-2">
         {items.map((it) => (
           <li key={it.id}>
             <button
               onClick={() => openItem(it.id)}
-              className="flex w-full items-center gap-3 rounded-xl bg-white p-3 text-left shadow-sm active:bg-slate-50"
+              className="flex w-full items-center gap-3 rounded-xl bg-white dark:bg-slate-900 p-3 text-left shadow-sm active:bg-slate-50"
             >
               {it.images[0] ? (
                 <img src={it.images[0].thumb_url} alt="" className="h-12 w-12 rounded-lg object-cover" />
               ) : (
-                <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-slate-200">📦</div>
+                <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-slate-200 dark:bg-slate-700">📦</div>
               )}
               <span className="min-w-0">
                 <span className="block truncate font-medium">{it.name}</span>
-                {it.code && <span className="text-xs text-slate-400">[{it.code}]</span>}
+                {it.code && <span className="text-xs text-slate-400 dark:text-slate-500">[{it.code}]</span>}
               </span>
             </button>
           </li>
@@ -894,7 +894,7 @@ function SlotView({
       <div className="mt-4 space-y-2">
         <button
           onClick={onAddItem}
-          className="w-full rounded-xl border-2 border-dashed border-vault-700 py-3 font-semibold text-vault-700"
+          className="w-full rounded-xl border-2 border-dashed border-vault-700 dark:border-sky-500 py-3 font-semibold text-vault-700 dark:text-sky-300"
         >
           + Item hier erfassen
         </button>
@@ -902,7 +902,7 @@ function SlotView({
           <>
             <button
               onClick={() => setAdding((a) => !a)}
-              className="w-full rounded-xl border border-slate-300 bg-white py-2.5 text-sm font-medium"
+              className="w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 py-2.5 text-sm font-medium"
             >
               🗃️ Unter-Karton / Fach anlegen
             </button>
@@ -962,17 +962,17 @@ function AddSlotForm({
   };
 
   return (
-    <div className="mb-3 space-y-2 rounded-xl bg-white p-3 shadow-sm">
-      {error && <p className="text-sm text-red-600">{error}</p>}
+    <div className="mb-3 space-y-2 rounded-xl bg-white dark:bg-slate-900 p-3 shadow-sm">
+      {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
       <input
-        className="w-full rounded-lg border border-slate-300 px-3 py-2"
+        className="w-full rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2"
         placeholder="Name, z. B. Karton 05"
         value={name}
         onChange={(e) => setName(e.target.value)}
       />
       <div className="flex gap-2">
         <select
-          className="flex-1 rounded-lg border border-slate-300 bg-white px-2 py-2"
+          className="flex-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2 py-2"
           value={type}
           onChange={(e) => setType(e.target.value as SlotType)}
         >
@@ -985,7 +985,7 @@ function AddSlotForm({
         <input
           type="number"
           min={1}
-          className="w-16 rounded-lg border border-slate-300 px-2 py-2"
+          className="w-16 rounded-lg border border-slate-300 dark:border-slate-600 px-2 py-2"
           placeholder="Reihe"
           value={row}
           onChange={(e) => setRow(e.target.value)}
@@ -993,7 +993,7 @@ function AddSlotForm({
         <input
           type="number"
           min={1}
-          className="w-16 rounded-lg border border-slate-300 px-2 py-2"
+          className="w-16 rounded-lg border border-slate-300 dark:border-slate-600 px-2 py-2"
           placeholder="Spalte"
           value={col}
           onChange={(e) => setCol(e.target.value)}
@@ -1002,7 +1002,7 @@ function AddSlotForm({
       <button
         onClick={submit}
         disabled={busy || !name.trim()}
-        className="w-full rounded-lg bg-vault-800 py-2.5 font-semibold text-white disabled:opacity-50"
+        className="w-full rounded-lg bg-vault-800 dark:bg-sky-600 py-2.5 font-semibold text-white disabled:opacity-50"
       >
         Anlegen
       </button>
@@ -1076,7 +1076,7 @@ function slotIcon(t: SlotType): string {
 
 function SectionTitle({ children }: { children: ReactNode }) {
   return (
-    <h3 className="mb-2 mt-5 text-xs font-bold uppercase tracking-wider text-slate-500">
+    <h3 className="mb-2 mt-5 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
       {children}
     </h3>
   );

@@ -4,13 +4,17 @@
 
 html {
   -webkit-tap-highlight-color: transparent;
+  color-scheme: light;
+}
+html.dark {
+  color-scheme: dark;
 }
 
 #root {
   min-height: 100dvh;
 }
 
-/* QR-Label-Druck: nur das Label selbst drucken */
+/* QR-Label-Druck: nur das Label selbst drucken — immer auf hellem Grund */
 @media print {
   body * {
     visibility: hidden;
@@ -26,5 +30,11 @@ html {
     flex-direction: column;
     align-items: center;
     justify-content: center;
+  }
+  #print-qr,
+  #print-qr * {
+    background: #fff !important;
+    color: #111 !important;
+    border-color: #bbb !important;
   }
 }

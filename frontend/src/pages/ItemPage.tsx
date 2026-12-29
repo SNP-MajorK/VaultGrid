@@ -103,34 +103,34 @@ export default function ItemPage({
   if (error)
     return (
       <div className="p-4">
-        <button onClick={onBack} className="text-vault-700">← Zurück</button>
-        <p className="mt-4 text-red-600">{error}</p>
+        <button onClick={onBack} className="text-vault-700 dark:text-sky-300">← Zurück</button>
+        <p className="mt-4 text-red-600 dark:text-red-400">{error}</p>
       </div>
     );
-  if (!item) return <p className="p-4 text-slate-500">Lade …</p>;
+  if (!item) return <p className="p-4 text-slate-500 dark:text-slate-400">Lade …</p>;
 
   return (
     <div className="p-4">
-      <button onClick={onBack} className="text-vault-700">← Zurück</button>
+      <button onClick={onBack} className="text-vault-700 dark:text-sky-300">← Zurück</button>
 
       <h2 className="mt-2 text-xl font-bold">{item.name}</h2>
-      <p className="mt-1 text-sm font-medium text-vault-700">
+      <p className="mt-1 text-sm font-medium text-vault-700 dark:text-sky-300">
         📍 {item.path_str || "Kein Ort hinterlegt"}
       </p>
 
       {item.lent_at && !editing && (
-        <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-4">
-          <p className="font-semibold text-amber-900">
+        <div className="mt-3 rounded-xl border border-amber-300 dark:border-amber-500/50 bg-amber-50 dark:bg-amber-400/10 p-4">
+          <p className="font-semibold text-amber-900 dark:text-amber-100">
             {item.lent_to ? `⏳ Verliehen an ${item.lent_to}` : "🔧 In Benutzung"}
           </p>
-          {item.lent_where && <p className="mt-0.5 text-sm text-amber-800">📍 {item.lent_where}</p>}
-          <p className="mt-0.5 text-xs text-amber-700">
+          {item.lent_where && <p className="mt-0.5 text-sm text-amber-800 dark:text-amber-200">📍 {item.lent_where}</p>}
+          <p className="mt-0.5 text-xs text-amber-700 dark:text-amber-300">
             seit {new Date(item.lent_at).toLocaleDateString("de-DE")}
           </p>
           <button
             onClick={markBack}
             disabled={busy}
-            className="mt-3 w-full rounded-xl bg-amber-600 py-2.5 font-semibold text-white disabled:opacity-50"
+            className="mt-3 w-full rounded-xl bg-amber-600 dark:bg-amber-500 py-2.5 font-semibold text-white disabled:opacity-50"
           >
             ↩️ Zurück — wieder im Haus
           </button>
@@ -170,7 +170,7 @@ export default function ItemPage({
 
       {!editing ? (
         <>
-          <dl className="mt-4 space-y-1 rounded-xl bg-white p-4 text-sm shadow-sm">
+          <dl className="mt-4 space-y-1 rounded-xl bg-white dark:bg-slate-900 p-4 text-sm shadow-sm">
             {item.code && <Row label="Code" value={item.code} />}
             <Row label="Menge" value={String(item.quantity)} />
             {item.notes && <Row label="Notizen" value={item.notes} />}
@@ -180,27 +180,27 @@ export default function ItemPage({
           <div className="mt-4 flex gap-3">
             <button
               onClick={() => setEditing(true)}
-              className="flex-1 rounded-xl bg-vault-800 py-3 font-semibold text-white"
+              className="flex-1 rounded-xl bg-vault-800 dark:bg-sky-600 py-3 font-semibold text-white"
             >
               ✏️ Bearbeiten
             </button>
             <button
               onClick={() => setShowQr(true)}
-              className="rounded-xl border border-vault-700 px-4 py-3 font-semibold text-vault-700"
+              className="rounded-xl border border-vault-700 dark:border-sky-500 px-4 py-3 font-semibold text-vault-700 dark:text-sky-300"
               title="QR-Label für dieses Item"
             >
               🏷️
             </button>
             <button
               onClick={remove}
-              className="rounded-xl border border-red-300 px-4 py-3 font-semibold text-red-600"
+              className="rounded-xl border border-red-300 dark:border-red-500/50 px-4 py-3 font-semibold text-red-600 dark:text-red-400"
             >
               Löschen
             </button>
           </div>
         </>
       ) : (
-        <div className="mt-4 space-y-3 rounded-xl bg-white p-4 shadow-sm">
+        <div className="mt-4 space-y-3 rounded-xl bg-white dark:bg-slate-900 p-4 shadow-sm">
           <Field label="Name">
             <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} />
           </Field>
@@ -223,8 +223,8 @@ export default function ItemPage({
             <input className={inputCls} value={tagsText} onChange={(e) => setTagsText(e.target.value)} />
           </Field>
 
-          <div className="rounded-xl border border-slate-200 p-3">
-            <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3">
+            <label className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
               <input
                 type="checkbox"
                 checked={lent}
@@ -259,13 +259,13 @@ export default function ItemPage({
             <button
               onClick={save}
               disabled={busy || !name.trim()}
-              className="flex-1 rounded-xl bg-vault-800 py-3 font-semibold text-white disabled:opacity-50"
+              className="flex-1 rounded-xl bg-vault-800 dark:bg-sky-600 py-3 font-semibold text-white disabled:opacity-50"
             >
               Speichern
             </button>
             <button
               onClick={() => setEditing(false)}
-              className="rounded-xl border border-slate-300 px-4 py-3"
+              className="rounded-xl border border-slate-300 dark:border-slate-600 px-4 py-3"
             >
               Abbrechen
             </button>
@@ -286,12 +286,12 @@ export default function ItemPage({
 }
 
 const inputCls =
-  "w-full rounded-lg border border-slate-300 px-3 py-2 text-base outline-none focus:border-vault-700";
+  "w-full rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2 text-base outline-none focus:border-vault-700 focus:ring-2 focus:ring-vault-700/20 dark:focus:border-sky-400 dark:focus:ring-sky-400/20";
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex gap-2">
-      <dt className="w-20 shrink-0 text-slate-500">{label}</dt>
+      <dt className="w-20 shrink-0 text-slate-500 dark:text-slate-400">{label}</dt>
       <dd className="break-words">{value}</dd>
     </div>
   );
@@ -300,7 +300,7 @@ function Row({ label, value }: { label: string; value: string }) {
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-sm font-medium text-slate-600">{label}</span>
+      <span className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">{label}</span>
       {children}
     </label>
   );

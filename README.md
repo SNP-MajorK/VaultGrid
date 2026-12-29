@@ -76,6 +76,12 @@ Jedes Item kann als **verliehen** oder **in Benutzung** markiert werden — mit 
 
 Der Status ist Teil des JSON-Backups (`/api/v1/export/json`).
 
+## 🌙 Dark Mode & frisches UI
+
+- **Dark Mode** mit Umschalter ☀️/🌙 oben rechts in der Kopfzeile. Beim ersten Öffnen gilt die **Systemeinstellung** des Geräts; die manuelle Wahl wird pro Gerät gespeichert und beim Laden flackerfrei angewendet.
+- Beide Modi durchgängig getestet: Suchergebnisse, Ort-Bäume, Gegenstandsseite (inkl. Verleih-Banner), Formulare, QR-Labels.
+- UI-Schliff: Farbverlauf-Header, Bottom-Navigation als Pillen mit sicherem Abstand für Notch-Geräte, Fokus-Ringe in allen Eingabefeldern, abgerundete Karten. QR-Labels werden beim **Drucken** immer auf hellem Grund gedruckt (unabhängig vom Modus).
+
 ## Backup
 
 Alles persistente liegt in zwei Docker-Volumes:

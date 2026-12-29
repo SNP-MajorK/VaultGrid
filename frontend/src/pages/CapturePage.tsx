@@ -16,7 +16,7 @@ interface PlaceChoice {
 const LS_KEY = "vg_last_place";
 
 const inputCls =
-  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-vault-700";
+  "w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 py-2.5 text-base outline-none focus:border-vault-700 focus:ring-2 focus:ring-vault-700/20 dark:focus:border-sky-400 dark:focus:ring-sky-400/20";
 
 export default function CapturePage({
   preset,
@@ -128,20 +128,20 @@ export default function CapturePage({
   if (created) {
     return (
       <div className="p-4">
-        <div className="rounded-xl bg-white p-6 text-center shadow-sm">
+        <div className="rounded-xl bg-white dark:bg-slate-900 p-6 text-center shadow-sm">
           <p className="text-4xl">✅</p>
           <h2 className="mt-2 text-lg font-bold">{created.name}</h2>
-          <p className="mt-1 text-sm font-medium text-vault-700">📍 {created.path_str}</p>
+          <p className="mt-1 text-sm font-medium text-vault-700 dark:text-sky-300">📍 {created.path_str}</p>
           <div className="mt-5 flex gap-3">
             <button
               onClick={() => resetForm(place)}
-              className="flex-1 rounded-xl bg-vault-800 py-3 font-semibold text-white"
+              className="flex-1 rounded-xl bg-vault-800 dark:bg-sky-600 py-3 font-semibold text-white"
             >
               + Weiteres erfassen
             </button>
             <button
               onClick={() => resetForm(place)}
-              className="flex-1 rounded-xl border border-slate-300 py-3 font-semibold"
+              className="flex-1 rounded-xl border border-slate-300 dark:border-slate-600 py-3 font-semibold"
             >
               Fertig
             </button>
@@ -166,7 +166,7 @@ export default function CapturePage({
       />
       <button
         onClick={() => fileInput.current?.click()}
-        className="w-full rounded-xl border-2 border-dashed border-vault-700 bg-white py-5 text-vault-700"
+        className="w-full rounded-xl border-2 border-dashed border-vault-700 dark:border-sky-500 bg-white dark:bg-slate-900 py-5 text-vault-700 dark:text-sky-300"
       >
         📸 {files.length > 0 ? `${files.length} Foto(s) ausgewählt` : "Foto machen / auswählen"}
       </button>
@@ -180,16 +180,16 @@ export default function CapturePage({
 
       <div className="mt-4 space-y-3">
         <div>
-          <label className="mb-1 block text-sm font-medium text-slate-600">Name *</label>
+          <label className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">Name *</label>
           <input className={inputCls} placeholder="z. B. Lego Set 75192" value={name} onChange={(e) => setName(e.target.value)} />
         </div>
         <div className="flex gap-3">
           <div className="flex-1">
-            <label className="mb-1 block text-sm font-medium text-slate-600">Code / Nummer</label>
+            <label className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">Code / Nummer</label>
             <input className={inputCls} placeholder="z. B. 75192" value={code} onChange={(e) => setCode(e.target.value)} />
           </div>
           <div className="w-24">
-            <label className="mb-1 block text-sm font-medium text-slate-600">Menge</label>
+            <label className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">Menge</label>
             <input
               type="number"
               min={0}
@@ -200,17 +200,17 @@ export default function CapturePage({
           </div>
         </div>
         <div>
-          <label className="mb-1 block text-sm font-medium text-slate-600">Notizen</label>
+          <label className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">Notizen</label>
           <textarea className={inputCls} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </div>
 
         {/* Ort */}
         <div>
-          <label className="mb-1 block text-sm font-medium text-slate-600">Wo liegt es? *</label>
+          <label className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">Wo liegt es? *</label>
           <button
             onClick={() => setPickerOpen(true)}
             className={`w-full rounded-lg border px-3 py-2.5 text-left ${
-              place ? "border-vault-700 bg-vault-50 font-medium text-vault-800" : "border-slate-300 bg-white text-slate-400"
+              place ? "border-vault-700 dark:border-sky-500 bg-vault-50 dark:bg-sky-500/10 font-medium text-vault-800 dark:text-sky-300" : "border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-400 dark:text-slate-500"
             }`}
           >
             📍 {place ? place.label : "Ort auswählen …"}
@@ -219,7 +219,7 @@ export default function CapturePage({
 
         {/* Tags */}
         <div>
-          <label className="mb-1 block text-sm font-medium text-slate-600">Tags</label>
+          <label className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">Tags</label>
           <div className="flex gap-2">
             <input
               className={inputCls}
@@ -235,7 +235,7 @@ export default function CapturePage({
             />
             <button
               onClick={() => addTag(tagInput)}
-              className="rounded-lg border border-slate-300 bg-white px-3"
+              className="rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3"
             >
               +
             </button>
@@ -246,7 +246,7 @@ export default function CapturePage({
                 <button
                   key={t}
                   onClick={() => setTagList((l) => l.filter((x) => x !== t))}
-                  className="rounded-full bg-vault-800 px-3 py-1 text-sm text-white"
+                  className="rounded-full bg-vault-800 dark:bg-sky-600 px-3 py-1 text-sm text-white"
                 >
                   #{t} ✕
                 </button>
@@ -262,7 +262,7 @@ export default function CapturePage({
                   <button
                     key={t.id}
                     onClick={() => addTag(t.name)}
-                    className="rounded-full border border-slate-300 bg-white px-3 py-1 text-sm text-slate-600"
+                    className="rounded-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 py-1 text-sm text-slate-600 dark:text-slate-300"
                   >
                     #{t.name}
                   </button>
@@ -272,12 +272,12 @@ export default function CapturePage({
         </div>
       </div>
 
-      {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+      {error && <p className="mt-3 text-sm text-red-600 dark:text-red-400">{error}</p>}
 
       <button
         onClick={submit}
         disabled={busy || !name.trim() || !place}
-        className="mt-5 w-full rounded-xl bg-vault-800 py-3.5 text-lg font-bold text-white disabled:opacity-40"
+        className="mt-5 w-full rounded-xl bg-vault-800 dark:bg-sky-600 py-3.5 text-lg font-bold text-white disabled:opacity-40"
       >
         {busy ? "Speichere …" : "💾 Speichern"}
       </button>
@@ -339,7 +339,7 @@ function PlacePicker({
   const push = (l: PickerLevel) => setStack((s) => [...s, l]);
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-white">
+    <div className="fixed inset-0 z-40 flex flex-col bg-white dark:bg-slate-900">
       <div className="sticky top-0 bg-vault-900 p-3 text-white">
         <div className="flex items-center justify-between">
           <span className="font-semibold">Ort wählen</span>
@@ -368,7 +368,7 @@ function PlacePicker({
                 ? onSelect({ kind: "location", id: top.id!, label: pathLabel })
                 : onSelect({ kind: "slot", id: top.id, label: pathLabel })
             }
-            className="mb-3 w-full rounded-xl bg-vault-800 py-3 font-semibold text-white"
+            className="mb-3 w-full rounded-xl bg-vault-800 dark:bg-sky-600 py-3 font-semibold text-white"
           >
             📍 Hier ablegen: {pathLabel}
           </button>
@@ -380,7 +380,7 @@ function PlacePicker({
               <button
                 key={c.id}
                 onClick={() => push({ kind: "location", id: c.id, name: c.name })}
-                className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-left font-semibold"
+                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-4 text-left font-semibold"
               >
                 🚪 {c.name}
               </button>
@@ -394,10 +394,10 @@ function PlacePicker({
               <li key={f.id}>
                 <button
                   onClick={() => push({ kind: "furniture", id: f.id, name: f.name })}
-                  className="w-full rounded-xl border border-slate-200 bg-white p-3.5 text-left"
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 text-left"
                 >
                   🗄️ {f.name}
-                  <span className="float-right text-xs text-slate-400">{f.slot_count} Fächer</span>
+                  <span className="float-right text-xs text-slate-400 dark:text-slate-500">{f.slot_count} Fächer</span>
                 </button>
               </li>
             ))}
@@ -410,12 +410,12 @@ function PlacePicker({
               <li key={s.id}>
                 <button
                   onClick={() => push({ kind: "slot", id: s.id, name: s.name })}
-                  className="w-full rounded-xl border border-slate-200 bg-white p-3.5 text-left"
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 text-left"
                 >
                   {slotEmoji(s.slot_type)} {s.name}
-                  {s.code && <span className="ml-2 text-xs text-slate-400">[{s.code}]</span>}
+                  {s.code && <span className="ml-2 text-xs text-slate-400 dark:text-slate-500">[{s.code}]</span>}
                   {(s.child_count > 0 || s.item_count > 0) && (
-                    <span className="float-right text-xs text-slate-400">
+                    <span className="float-right text-xs text-slate-400 dark:text-slate-500">
                       {s.item_count > 0 && `${s.item_count} 📦`}
                       {s.child_count > 0 && ` ${s.child_count} 🗃️`}
                     </span>
@@ -423,7 +423,7 @@ function PlacePicker({
                 </button>
               </li>
             ))}
-            {slots.length === 0 && <p className="p-2 text-sm text-slate-400">Keine Fächer (bisher). Leere Ebene ist ok — über „Hier ablegen“ nicht möglich, erst Fach anlegen (Tab Orte).</p>}
+            {slots.length === 0 && <p className="p-2 text-sm text-slate-400 dark:text-slate-500">Keine Fächer (bisher). Leere Ebene ist ok — über „Hier ablegen“ nicht möglich, erst Fach anlegen (Tab Orte).</p>}
           </ul>
         )}
       </div>

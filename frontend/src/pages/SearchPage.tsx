@@ -89,14 +89,14 @@ export default function SearchPage({ openItem }: { openItem: (id: number) => voi
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Suchen: Lego, Schublade 3, Weihnachten …"
             autoFocus
-            className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3.5 text-base shadow-sm outline-none focus:border-vault-700"
+            className="w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-4 py-3.5 text-base shadow-sm outline-none focus:border-vault-700 focus:ring-2 focus:ring-vault-700/20 dark:focus:border-sky-400 dark:focus:ring-sky-400/20"
           />
         </div>
         <button
           onClick={() => fileRef.current?.click()}
           disabled={scanning}
           title="QR-Code scannen"
-          className="rounded-xl border border-slate-300 bg-white px-4 text-2xl shadow-sm active:bg-slate-50 disabled:opacity-50"
+          className="rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-4 text-2xl shadow-sm active:bg-slate-50 disabled:opacity-50"
         >
           {scanning ? "…" : "📷"}
         </button>
@@ -122,8 +122,8 @@ export default function SearchPage({ openItem }: { openItem: (id: number) => voi
               onClick={() => setActiveTag((cur) => (cur === t.name ? null : t.name))}
               className={`rounded-full px-3 py-1 text-sm ${
                 activeTag === t.name
-                  ? "bg-vault-800 text-white"
-                  : "bg-white text-slate-700 border border-slate-300"
+                  ? "bg-vault-800 dark:bg-sky-600 text-white"
+                  : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600"
               }`}
             >
               #{t.name}
@@ -132,12 +132,12 @@ export default function SearchPage({ openItem }: { openItem: (id: number) => voi
         </div>
       )}
 
-      {error && <p className="mt-4 text-sm text-red-600">{error}</p>}
-      {loading && <p className="mt-4 text-sm text-slate-500">Suche …</p>}
+      {error && <p className="mt-4 text-sm text-red-600 dark:text-red-400">{error}</p>}
+      {loading && <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">Suche …</p>}
 
       {results && (
         <>
-          <p className="mt-4 text-sm text-slate-500">
+          <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
             {results.length} Treffer{query ? ` für „${query}“` : ""}
           </p>
           <ul className="mt-2 space-y-2">
@@ -145,7 +145,7 @@ export default function SearchPage({ openItem }: { openItem: (id: number) => voi
               <li key={it.id}>
                 <button
                   onClick={() => openItem(it.id)}
-                  className="flex w-full items-center gap-3 rounded-xl bg-white p-3 text-left shadow-sm active:bg-slate-50"
+                  className="flex w-full items-center gap-3 rounded-xl bg-white dark:bg-slate-900 p-3 text-left shadow-sm active:bg-slate-50"
                 >
                   {it.thumb_url ? (
                     <img
@@ -154,29 +154,29 @@ export default function SearchPage({ openItem }: { openItem: (id: number) => voi
                       className="h-14 w-14 shrink-0 rounded-lg object-cover"
                     />
                   ) : (
-                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-slate-200 text-xl">
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-slate-200 dark:bg-slate-700 text-xl">
                       📦
                     </div>
                   )}
                   <div className="min-w-0">
                     <p className="truncate font-semibold">
                       {it.name}
-                      {it.code && <span className="ml-2 text-xs text-slate-500">[{it.code}]</span>}
+                      {it.code && <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">[{it.code}]</span>}
                       {it.quantity > 1 && (
-                        <span className="ml-2 text-xs text-slate-500">×{it.quantity}</span>
+                        <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">×{it.quantity}</span>
                       )}
                     </p>
-                    <p className="truncate text-sm text-vault-700">
+                    <p className="truncate text-sm text-vault-700 dark:text-sky-300">
                       {it.path_str || "Kein Ort"}
                     </p>
                     {it.lent_at && (
-                      <p className="truncate text-xs font-medium text-amber-600">
+                      <p className="truncate text-xs font-medium text-amber-600 dark:text-amber-400">
                         {it.lent_to ? `⏳ verliehen an ${it.lent_to}` : "🔧 in Benutzung"}
                         {it.lent_where ? ` · 📍 ${it.lent_where}` : ""}
                       </p>
                     )}
                     {it.tags.length > 0 && (
-                      <p className="truncate text-xs text-slate-400">
+                      <p className="truncate text-xs text-slate-400 dark:text-slate-500">
                         {it.tags.map((t) => `#${t}`).join(" ")}
                       </p>
                     )}
@@ -189,7 +189,7 @@ export default function SearchPage({ openItem }: { openItem: (id: number) => voi
       )}
 
       {!results && !loading && (
-        <div className="mt-10 text-center text-slate-400">
+        <div className="mt-10 text-center text-slate-400 dark:text-slate-500">
           <p className="text-4xl">🔎</p>
           <p className="mt-2 text-sm">
             Tipp: Suchen funktioniert auch über Orte —<br />z. B. „Schublade 3“ oder „Kinderzimmer“.
