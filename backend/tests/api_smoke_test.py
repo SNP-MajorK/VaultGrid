@@ -164,5 +164,28 @@ check("item ohne Ort -> 400", r.status_code == 400, r.text)
 r = c.get(f"{V1}/slots/tree", params={"furniture_id": 1})
 check("slots tree", r.status_code == 200 and any(s["name"] == "Karton 04" for s in r.json()), r.text)
 
+# 18) Tags CRUD: anlegen, duplikat, umbenennen, loeschen
+r = c.get(f"{V1}/search", params={"q": "Lego"})
+lego = r.json()["results"][0]["id"]
+r = c.get(f"{V1}/items/{lego}")
+cur = r.json()["tags"]
+r = c.patch(f"{V1}/items/{lego}", json={"tags": cur + ["smoke-tag"]})
+check("item tag angelegt", r.status_code == 200 and "smoke-tag" in r.json()["tags"], r.text)
+r = c.get(f"{V1}/tags")
+tag = next((t for t in r.json() if t["name"] == "smoke-tag"), None)
+check("tag in liste mit count", tag is not None and tag["item_count"] >= 1, str(r.json()))
+if tag:
+    r = c.post(f"{V1}/tags", json={"name": "SMOKE-TAG"})
+    check("tag duplikat -> 409", r.status_code == 409, str(r.status_code))
+    r = c.patch(f"{V1}/tags/{tag['id']}", json={"name": "Smoke-Tag-2"})
+    check("tag umbenennen (lowercase)", r.status_code == 200 and r.json()["name"] == "smoke-tag-2", r.text)
+    r = c.get(f"{V1}/items/{lego}")
+    it_tags = r.json()["tags"]
+    check("rename wirkt auf item", "smoke-tag-2" in it_tags and "smoke-tag" not in it_tags, str(it_tags))
+    r = c.delete(f"{V1}/tags/{tag['id']}")
+    check("tag loeschen -> 204", r.status_code == 204, str(r.status_code))
+    r = c.get(f"{V1}/items/{lego}")
+    check("tag von item entfernt", "smoke-tag-2" not in r.json()["tags"], r.text)
+
 print(f"\n{ok} PASS / {fail} FAIL")
 sys.exit(1 if fail else 0)

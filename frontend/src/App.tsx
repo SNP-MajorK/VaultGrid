@@ -22,7 +22,7 @@ export default function App() {
   const tabs: { key: Tab; label: string; icon: string }[] = [
     { key: "search", label: "Suchen", icon: "🔍" },
     { key: "capture", label: "+ Neu", icon: "📸" },
-    { key: "places", label: "Orte", icon: "🗄️" },
+    { key: "places", label: "Einstellungen", icon: "⚙️" },
   ];
 
   return (

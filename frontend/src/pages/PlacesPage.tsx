@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
 import type { CapturePreset } from "./CapturePage";
-import type { Furniture, Item, LocationTree, Slot, SlotType } from "../types";
+import type { Furniture, Item, LocationTree, Slot, SlotType, Tag } from "../types";
 import { SLOT_TYPE_LABEL } from "../types";
 
 type Crumb =
@@ -69,6 +69,140 @@ export default function PlacesPage({
           onDeleted={() => goToDepth(stack.length - 2)}
         />
       )}
+
+      {top.kind === "root" && <TagsManager />}
+    </div>
+  );
+}
+
+// ---------- Tags ----------
+
+function TagsManager() {
+  const [tags, setTags] = useState<Tag[] | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [editId, setEditId] = useState<number | null>(null);
+  const [editName, setEditName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const reload = useCallback(() => {
+    api.tags().then(setTags).catch((e) => setError(String(e.message ?? e)));
+  }, []);
+  useEffect(reload, [reload]);
+
+  const add = async () => {
+    if (!newName.trim()) return;
+    try {
+      await api.createTag(newName.trim());
+      setNewName("");
+      setAdding(false);
+      reload();
+    } catch (e: any) {
+      setError(String(e.message ?? e));
+    }
+  };
+
+  const rename = async (id: number) => {
+    const v = editName.trim();
+    setEditId(null);
+    if (!v) return;
+    try {
+      await api.updateTag(id, v);
+      reload();
+    } catch (e: any) {
+      setError(String(e.message ?? e));
+    }
+  };
+
+  const remove = async (t: Tag) => {
+    if (
+      !window.confirm(
+        t.item_count > 0
+          ? `Tag #${t.name} löschen?\nEr wird von ${t.item_count} Item(s) entfernt — die Items selbst bleiben.`
+          : `Tag #${t.name} löschen?`
+      )
+    )
+      return;
+    try {
+      await api.deleteTag(t.id);
+      reload();
+    } catch (e: any) {
+      setError(String(e.message ?? e));
+    }
+  };
+
+  return (
+    <div className="mt-6">
+      {error && <p className="mb-2 text-sm text-red-600">{error}</p>}
+      <SectionTitle>
+        🏷️ Tags
+        <button onClick={() => setAdding((a) => !a)} className="float-right text-sm font-normal text-vault-700">
+          + Tag
+        </button>
+      </SectionTitle>
+      {adding && (
+        <div className="mb-2 flex gap-2">
+          <input
+            className="flex-1 rounded-lg border border-slate-300 px-3 py-2"
+            placeholder="z. B. ausleihen"
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && add()}
+          />
+          <button onClick={add} className="rounded-lg bg-vault-800 px-4 text-white">
+            OK
+          </button>
+        </div>
+      )}
+      {tags === null && <p className="text-sm text-slate-500">Lade …</p>}
+      {tags !== null && tags.length === 0 && (
+        <p className="text-sm text-slate-400">Noch keine Tags — oben „+ Tag" anlegen.</p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {(tags ?? []).map((t) => (
+          <div key={t.id} className="rounded-full bg-white px-3 py-1.5 text-sm shadow-sm">
+            {editId === t.id ? (
+              <span className="flex items-center gap-1.5">
+                <input
+                  autoFocus
+                  className="w-32 rounded border border-slate-300 px-1.5 py-0.5 text-sm"
+                  defaultValue={t.name}
+                  onChange={(e) => setEditName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") rename(t.id);
+                    if (e.key === "Escape") setEditId(null);
+                  }}
+                />
+                <button onClick={() => rename(t.id)} className="font-semibold text-vault-700">
+                  OK
+                </button>
+              </span>
+            ) : (
+              <span className="flex items-center gap-2">
+                <span className="font-medium">
+                  #{t.name} <span className="text-xs text-slate-400">· {t.item_count}</span>
+                </span>
+                <button
+                  onClick={() => {
+                    setEditName(t.name);
+                    setEditId(t.id);
+                  }}
+                  className="text-vault-700"
+                  title="Umbenennen"
+                >
+                  ✏️
+                </button>
+                <button onClick={() => remove(t)} className="text-red-600" title="Löschen">
+                  🗑
+                </button>
+              </span>
+            )}
+          </div>
+        ))}
+      </div>
+      <p className="mt-2 text-xs text-slate-400">
+        Umbenennen wirkt auf alle Items sofort — nützliche Gruppennamen lassen sich so pflegen.
+      </p>
     </div>
   );
 }

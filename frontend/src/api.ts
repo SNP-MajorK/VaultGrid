@@ -93,6 +93,9 @@ export const api = {
 
   // Tags
   tags: () => request<Tag[]>("/tags"),
+  createTag: (name: string) => request<Tag>("/tags", jsonInit("POST", { name })),
+  updateTag: (id: number, name: string) => request<Tag>(`/tags/${id}`, jsonInit("PATCH", { name })),
+  deleteTag: (id: number) => request<void>(`/tags/${id}`, { method: "DELETE" }),
 
   // Suche
   search: (q: string, tag?: string) =>
