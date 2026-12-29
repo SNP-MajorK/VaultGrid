@@ -1,0 +1,38 @@
+import os
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from .config import UPLOAD_DIR
+from .routers import export, furniture, images, items, locations, search, slots, tags
+
+app = FastAPI(title="VaultGrid API", version="1.0.0", docs_url="/api/docs", openapi_url="/api/openapi.json")
+
+app.add_middleware(
+    CORSMiddleware,
+    # Nur für lokale Entwicklung ohne Nginx-Proxy (Vite-Dev-Server)
+    allow_origins=["http://localhost:9050", "http://127.0.0.1:9050"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+API = "/api/v1"
+app.include_router(locations.router, prefix=f"{API}/locations", tags=["locations"])
+app.include_router(furniture.router, prefix=f"{API}/furniture", tags=["furniture"])
+app.include_router(slots.router, prefix=f"{API}/slots", tags=["slots"])
+app.include_router(items.router, prefix=f"{API}/items", tags=["items"])
+app.include_router(tags.router, prefix=f"{API}/tags", tags=["tags"])
+app.include_router(images.router, prefix=f"{API}/images", tags=["images"])
+app.include_router(search.router, prefix=f"{API}", tags=["search"])
+app.include_router(export.router, prefix=f"{API}", tags=["export"])
+
+
+@app.on_event("startup")
+def _startup() -> None:
+    os.makedirs(os.path.join(UPLOAD_DIR, "originals"), exist_ok=True)
+    os.makedirs(os.path.join(UPLOAD_DIR, "thumbs"), exist_ok=True)
+
+
+@app.get("/api/health")
+def health() -> dict:
+    return {"status": "ok", "app": "vaultgrid"}

@@ -1,0 +1,124 @@
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, selectinload
+
+from .. import models, schemas
+from ..database import get_db
+from ..path_utils import item_path_segments, item_path_str
+from ..thumbnails import delete_files
+
+router = APIRouter()
+
+
+def _resolve_tags(db: Session, names: list[str]) -> list[models.Tag]:
+    tags: list[models.Tag] = []
+    for raw in names:
+        name = raw.strip().lower()
+        if not name:
+            continue
+        tag = db.scalar(select(models.Tag).where(models.Tag.name == name))
+        if not tag:
+            tag = models.Tag(name=name)
+            db.add(tag)
+            db.flush()
+        tags.append(tag)
+    return tags
+
+
+def _get(db: Session, item_id: int) -> models.Item:
+    item = db.scalar(
+        select(models.Item).options(selectinload(models.Item.tags), selectinload(models.Item.images)).where(models.Item.id == item_id)
+    )
+    if not item:
+        raise HTTPException(404, "Item nicht gefunden")
+    return item
+
+
+def _validate_place(db: Session, location_id: int | None, slot_id: int | None) -> None:
+    if slot_id is not None and not db.get(models.Slot, slot_id):
+        raise HTTPException(404, "Slot nicht gefunden")
+    if location_id is not None and not db.get(models.Location, location_id):
+        raise HTTPException(404, "Location nicht gefunden")
+
+
+def _to_out(db: Session, item: models.Item) -> schemas.ItemOut:
+    out = schemas.ItemOut.model_validate(item)
+    out.tags = sorted(t.name for t in item.tags)
+    out.path = item_path_segments(db, item)
+    out.path_str = " > ".join(out.path)
+    out.images = [
+        schemas.ImageOut.model_validate(img).model_copy(
+            update={"url": f"/api/v1/images/{img.id}/file", "thumb_url": f"/api/v1/images/{img.id}/thumb"}
+        )
+        for img in item.images
+    ]
+    return out
+
+
+@router.post("", response_model=schemas.ItemOut, status_code=201)
+def create(payload: schemas.ItemCreate, db: Session = Depends(get_db)):
+    _validate_place(db, payload.location_id, payload.slot_id)
+    if not payload.location_id and not payload.slot_id:
+        raise HTTPException(400, "Item braucht einen Ort: slot_id oder location_id")
+    item = models.Item(
+        name=payload.name.strip(),
+        code=(payload.code or None),
+        quantity=payload.quantity,
+        notes=payload.notes,
+        location_id=payload.location_id,
+        slot_id=payload.slot_id,
+    )
+    item.tags = _resolve_tags(db, payload.tags)
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return _to_out(db, item)
+
+
+@router.get("", response_model=list[schemas.ItemOut])
+def list_all(
+    slot_id: int | None = None,
+    location_id: int | None = None,
+    tag: str | None = None,
+    limit: int = 500,
+    db: Session = Depends(get_db),
+):
+    q = select(models.Item).options(selectinload(models.Item.tags), selectinload(models.Item.images))
+    if slot_id is not None:
+        q = q.where(models.Item.slot_id == slot_id)
+    if location_id is not None:
+        q = q.where(models.Item.location_id == location_id)
+    if tag:
+        q = q.join(models.item_tags).join(models.Tag).where(models.Tag.name == tag.strip().lower())
+    rows = db.scalars(q.order_by(models.Item.name).limit(min(limit, 2000))).all()
+    return [_to_out(db, it) for it in rows]
+
+
+@router.get("/{item_id}", response_model=schemas.ItemOut)
+def get_one(item_id: int, db: Session = Depends(get_db)):
+    return _to_out(db, _get(db, item_id))
+
+
+@router.patch("/{item_id}", response_model=schemas.ItemOut)
+def update(item_id: int, payload: schemas.ItemUpdate, db: Session = Depends(get_db)):
+    item = _get(db, item_id)
+    data = payload.model_dump(exclude_unset=True)
+    tags = data.pop("tags", None)
+    if "location_id" in data or "slot_id" in data:
+        _validate_place(db, data.get("location_id", item.location_id), data.get("slot_id", item.slot_id))
+    for k, v in data.items():
+        setattr(item, k, v)
+    if tags is not None:
+        item.tags = _resolve_tags(db, tags)
+    db.commit()
+    db.refresh(item)
+    return _to_out(db, item)
+
+
+@router.delete("/{item_id}", status_code=204)
+def delete(item_id: int, db: Session = Depends(get_db)):
+    item = _get(db, item_id)
+    for img in item.images:
+        delete_files(img.file_path, img.thumb_path)
+    db.delete(item)
+    db.commit()

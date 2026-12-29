@@ -1,0 +1,795 @@
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { api } from "../api";
+import type { CapturePreset } from "./CapturePage";
+import type { Furniture, Item, LocationTree, Slot, SlotType } from "../types";
+import { SLOT_TYPE_LABEL } from "../types";
+
+type Crumb =
+  | { kind: "root" }
+  | { kind: "location"; id: number; name: string }
+  | { kind: "furniture"; id: number; name: string }
+  | { kind: "slot"; id: number; name: string };
+
+export default function PlacesPage({
+  openItem,
+  openCaptureWith,
+}: {
+  openItem: (id: number) => void;
+  openCaptureWith: (p: CapturePreset) => void;
+}) {
+  const [stack, setStack] = useState<Crumb[]>([{ kind: "root" }]);
+  const [tree, refreshTree] = useLocations();
+  const top = stack[stack.length - 1];
+
+  const push = (c: Crumb) => setStack((s) => [...s, c]);
+  const goToDepth = (depth: number) => setStack((s) => s.slice(0, depth + 1));
+
+  return (
+    <div className="p-4">
+      {/* Breadcrumbs */}
+      <nav className="mb-3 flex flex-wrap items-center gap-1 text-sm text-slate-500">
+        {stack.map((c, i) => (
+          <span key={i} className="flex items-center gap-1">
+            {i > 0 && <span>›</span>}
+            <button
+              onClick={() => goToDepth(i)}
+              className={i === stack.length - 1 ? "font-semibold text-slate-800" : "text-vault-700"}
+            >
+              {c.kind === "root" ? "🏠 Haus" : c.name}
+            </button>
+          </span>
+        ))}
+      </nav>
+
+      {top.kind === "root" || top.kind === "location" ? (
+        <LocationView
+          locationId={top.kind === "location" ? top.id : null}
+          tree={tree}
+          refreshTree={refreshTree}
+          onOpenLocation={(id, name) => push({ kind: "location", id, name })}
+          onOpenFurniture={(id, name) => push({ kind: "furniture", id, name })}
+          openItem={openItem}
+          onAddItem={() =>
+            top.kind === "location"
+              ? openCaptureWith({ location_id: top.id })
+              : undefined
+          }
+        />
+      ) : top.kind === "furniture" ? (
+        <FurnitureView
+          furnitureId={top.id}
+          onOpenSlot={(id, name) => push({ kind: "slot", id, name })}
+        />
+      ) : (
+        <SlotView
+          slotId={top.id}
+          onOpenSlot={(id, name) => push({ kind: "slot", id, name })}
+          openItem={openItem}
+          onAddItem={() => openCaptureWith({ slot_id: top.id })}
+          onDeleted={() => goToDepth(stack.length - 2)}
+        />
+      )}
+    </div>
+  );
+}
+
+// ---------- Orte + Möbel ----------
+
+function LocationView({
+  locationId,
+  tree,
+  refreshTree,
+  onOpenLocation,
+  onOpenFurniture,
+  onAddItem,
+  openItem,
+}: {
+  locationId: number | null;
+  tree: LocationTree[] | null;
+  refreshTree: () => void;
+  onOpenLocation: (id: number, name: string) => void;
+  onOpenFurniture: (id: number, name: string) => void;
+  onAddItem?: () => void;
+  openItem: (id: number) => void;
+}) {
+  const [furniture, setFurniture] = useState<Furniture[]>([]);
+  const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [addingLoc, setAddingLoc] = useState(false);
+  const [locName, setLocName] = useState("");
+  const [editLocId, setEditLocId] = useState<number | null>(null);
+  const [editLocName, setEditLocName] = useState("");
+  const [editFurId, setEditFurId] = useState<number | null>(null);
+  const [editFurName, setEditFurName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const reloadFurniture = useCallback(() => {
+    if (locationId == null) {
+      setFurniture([]);
+      return;
+    }
+    api.furniture(locationId).then(setFurniture).catch((e) => setError(String(e.message ?? e)));
+  }, [locationId]);
+
+  useEffect(reloadFurniture, [reloadFurniture]);
+
+  const children: LocationTree[] =
+    locationId == null
+      ? tree ?? []
+      : findLocation(tree ?? [], locationId)?.children ?? [];
+
+  const addLocation = async () => {
+    if (!locName.trim()) return;
+    try {
+      await api.createLocation({ name: locName.trim(), parent_id: locationId });
+      setLocName("");
+      setAddingLoc(false);
+      refreshTree();
+    } catch (e: any) {
+      setError(String(e.message ?? e));
+    }
+  };
+
+  const renameLocation = async (id: number) => {
+    const v = editLocName.trim();
+    setEditLocId(null);
+    if (!v) return;
+    try {
+      await api.updateLocation(id, { name: v });
+      refreshTree();
+    } catch (e: any) {
+      setError(String(e.message ?? e));
+    }
+  };
+
+  const removeLocation = async (node: LocationTree) => {
+    if (!window.confirm(`Ort „${node.name}" wirklich löschen?\nNur leer löschbar (sonst Fehler).`)) return;
+    try {
+      await api.deleteLocation(node.id);
+      refreshTree();
+    } catch (e: any) {
+      setError(String(e.message ?? e));
+    }
+  };
+
+  const renameFurniture = async (id: number) => {
+    const v = editFurName.trim();
+    setEditFurId(null);
+    if (!v) return;
+    try {
+      await api.updateFurniture(id, { name: v });
+      reloadFurniture();
+    } catch (e: any) {
+      setError(String(e.message ?? e));
+    }
+  };
+
+  const removeFurniture = async (f: Furniture) => {
+    if (!window.confirm(`Möbel „${f.name}" inkl. Fächern löschen?`)) return;
+    try {
+      await api.deleteFurniture(f.id);
+      reloadFurniture();
+    } catch (e: any) {
+      setError(String(e.message ?? e));
+    }
+  };
+
+  const addFurniture = async () => {
+    if (!newName.trim() || locationId == null) return;
+    try {
+      await api.createFurniture({ location_id: locationId, name: newName.trim() });
+      setNewName("");
+      setAdding(false);
+      reloadFurniture();
+    } catch (e: any) {
+      setError(String(e.message ?? e));
+    }
+  };
+
+  return (
+    <div>
+      {error && <p className="mb-2 text-sm text-red-600">{error}</p>}
+
+      <SectionTitle>
+        {locationId == null ? "Etagen & Räume" : "Unter-Orte"}
+        <button onClick={() => setAddingLoc((a) => !a)} className="float-right text-sm font-normal text-vault-700">
+          {locationId == null ? "+ Etage / Bereich" : "+ Unter-Ort"}
+        </button>
+      </SectionTitle>
+      {addingLoc && (
+        <div className="mb-2 flex gap-2">
+          <input
+            className="flex-1 rounded-lg border border-slate-300 px-3 py-2"
+            placeholder={locationId == null ? "z. B. 2.OG oder Dachboden" : "z. B. Abstellkammer"}
+            value={locName}
+            onChange={(e) => setLocName(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && addLocation()}
+          />
+          <button onClick={addLocation} className="rounded-lg bg-vault-800 px-4 text-white">
+            OK
+          </button>
+        </div>
+      )}
+      {children.length === 0 && tree === null && <p className="text-sm text-slate-500">Lade …</p>}
+      {children.length === 0 && tree !== null && (
+        <p className="text-sm text-slate-400">Noch keine — oben „+ {locationId == null ? "Etage / Bereich" : "Unter-Ort"}" tippen.</p>
+      )}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {children.map((c) => (
+          <div key={c.id} className="rounded-xl bg-white p-3 shadow-sm">
+            {editLocId === c.id ? (
+              <div className="flex gap-1.5">
+                <input
+                  autoFocus
+                  className="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+                  defaultValue={c.name}
+                  onChange={(e) => setEditLocName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") renameLocation(c.id);
+                    if (e.key === "Escape") setEditLocId(null);
+                  }}
+                />
+                <button onClick={() => renameLocation(c.id)} className="rounded-lg bg-vault-800 px-2.5 text-sm text-white">
+                  OK
+                </button>
+              </div>
+            ) : (
+              <>
+                <button onClick={() => onOpenLocation(c.id, c.name)} className="block w-full text-left">
+                  <span className="block font-semibold">🚪 {c.name}</span>
+                  <span className="mt-1 block text-xs font-normal text-slate-400">
+                    {countLocations(c)} Orte · {countFurniture(c)} Möbel
+                  </span>
+                </button>
+                <div className="mt-2 flex items-center gap-3 border-t border-slate-100 pt-1.5 text-xs text-vault-700">
+                  <button
+                    onClick={() => {
+                      setEditLocId(c.id);
+                      setEditLocName(c.name);
+                    }}
+                  >
+                    ✏️ Umbenennen
+                  </button>
+                  <button onClick={() => removeLocation(c)} className="ml-auto text-red-600">
+                    🗑
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {locationId != null && (
+        <>
+          <SectionTitle>
+            Möbel & Stauraum
+            <button onClick={() => setAdding((a) => !a)} className="float-right text-sm font-normal text-vault-700">
+              + Möbel
+            </button>
+          </SectionTitle>
+          {adding && (
+            <div className="mb-2 flex gap-2">
+              <input
+                className="flex-1 rounded-lg border border-slate-300 px-3 py-2"
+                placeholder="z. B. Wandschrank"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && addFurniture()}
+              />
+              <button onClick={addFurniture} className="rounded-lg bg-vault-800 px-4 text-white">
+                OK
+              </button>
+            </div>
+          )}
+          {furniture.length === 0 && <p className="text-sm text-slate-400">Noch keine Möbel hier.</p>}
+          <ul className="space-y-2">
+            {furniture.map((f) => (
+              <li key={f.id} className="rounded-xl bg-white shadow-sm">
+                {editFurId === f.id ? (
+                  <div className="flex gap-1.5 p-2.5">
+                    <input
+                      autoFocus
+                      className="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+                      defaultValue={f.name}
+                      onChange={(e) => setEditFurName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") renameFurniture(f.id);
+                        if (e.key === "Escape") setEditFurId(null);
+                      }}
+                    />
+                    <button onClick={() => renameFurniture(f.id)} className="rounded-lg bg-vault-800 px-2.5 text-sm text-white">
+                      OK
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <button
+                      onClick={() => onOpenFurniture(f.id, f.name)}
+                      className="flex w-full items-center justify-between p-4 text-left active:bg-slate-50"
+                    >
+                      <span className="font-semibold">🗄️ {f.name}</span>
+                      <span className="text-xs text-slate-400">
+                        {f.slot_count} Fächer · {f.item_count} Items
+                      </span>
+                    </button>
+                    <div className="flex items-center gap-3 border-t border-slate-100 px-4 py-1.5 text-xs text-vault-700">
+                      <button
+                        onClick={() => {
+                          setEditFurId(f.id);
+                          setEditFurName(f.name);
+                        }}
+                      >
+                        ✏️ Umbenennen
+                      </button>
+                      <button onClick={() => removeFurniture(f)} className="ml-auto text-red-600">
+                        🗑 Löschen
+                      </button>
+                    </div>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+
+          <SectionTitle>Items direkt im Raum</SectionTitle>
+          <DirectItems locationId={locationId} openItem={openItem} />
+
+          {onAddItem && (
+            <button
+              onClick={onAddItem}
+              className="mt-4 w-full rounded-xl border-2 border-dashed border-vault-700 py-3 font-semibold text-vault-700"
+            >
+              + Item direkt hier erfassen
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function DirectItems({ locationId, openItem }: { locationId: number; openItem: (id: number) => void }) {
+  const [items, setItems] = useState<Item[]>([]);
+  useEffect(() => {
+    api.items({ location_id: locationId }).then(setItems).catch(() => setItems([]));
+  }, [locationId]);
+  if (items.length === 0) return <p className="text-sm text-slate-400">Keine Items direkt im Raum.</p>;
+  return (
+    <ul className="space-y-2">
+      {items.map((it) => (
+        <li key={it.id}>
+          <button
+            onClick={() => openItem(it.id)}
+            className="w-full rounded-xl bg-white p-3 text-left text-sm shadow-sm"
+          >
+            📦 {it.name}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// ---------- Möbel-Raster ----------
+
+function FurnitureView({
+  furnitureId,
+  onOpenSlot,
+}: {
+  furnitureId: number;
+  onOpenSlot: (id: number, name: string) => void;
+}) {
+  const [furniture, setFurniture] = useState<Furniture | null>(null);
+  const [slots, setSlots] = useState<Slot[]>([]);
+  const [adding, setAdding] = useState(false);
+
+  const reload = useCallback(() => {
+    api.getFurniture(furnitureId).then(setFurniture).catch(() => {});
+    api.slots(furnitureId).then(setSlots).catch(() => {});
+  }, [furnitureId]);
+  useEffect(reload, [reload]);
+
+  if (!furniture) return <p className="text-sm text-slate-500">Lade …</p>;
+
+  const roots = slots.filter((s) => s.parent_slot_id == null);
+  const grid = furniture.grid_rows && furniture.grid_cols;
+  const placed = grid ? roots.filter((s) => s.row_index != null && s.col_index != null) : [];
+  const unplaced = grid ? roots.filter((s) => s.row_index == null || s.col_index == null) : roots;
+  const cols = furniture.grid_cols ?? 1;
+
+  const cellFor = (r: number, c: number) =>
+    placed.find((s) => s.row_index === r && s.col_index === c);
+
+  return (
+    <div>
+      <p className="mb-3 text-sm text-slate-500">{furniture.notes || "Fächer antippen für Inhalt."}</p>
+
+      <SectionTitle>
+        Fächer
+        <button onClick={() => setAdding((a) => !a)} className="float-right text-sm font-normal text-vault-700">
+          + Fach
+        </button>
+      </SectionTitle>
+
+      {adding && (
+        <AddSlotForm
+          furniture={furniture}
+          parentSlotId={null}
+          onCreated={() => {
+            setAdding(false);
+            reload();
+          }}
+        />
+      )}
+
+      {grid && placed.length > 0 && (
+        <div
+          className="grid gap-2"
+          style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
+        >
+          {Array.from({ length: (furniture.grid_rows ?? 1) * cols }).map((_, i) => {
+            const r = Math.floor(i / cols);
+            const c = i % cols;
+            const slot = cellFor(r, c);
+            return slot ? (
+              <button
+                key={slot.id}
+                onClick={() => onOpenSlot(slot.id, slot.name)}
+                className="min-h-20 rounded-xl bg-white p-2 text-left shadow-sm active:bg-slate-50"
+              >
+                <span className="block text-sm font-semibold leading-tight">{slot.name}</span>
+                <span className="text-xs text-slate-400">
+                  {SLOT_TYPE_LABEL[slot.slot_type]}
+                  {slot.item_count > 0 && ` · ${slot.item_count} 📦`}
+                  {slot.child_count > 0 && ` · ${slot.child_count} 🗃️`}
+                </span>
+              </button>
+            ) : (
+              <div
+                key={`empty-${i}`}
+                className="min-h-20 rounded-xl border border-dashed border-slate-300 bg-slate-50"
+              />
+            );
+          })}
+        </div>
+      )}
+
+      <ul className="mt-2 space-y-2">
+        {unplaced.map((s) => (
+          <li key={s.id}>
+            <button
+              onClick={() => onOpenSlot(s.id, s.name)}
+              className="flex w-full items-center justify-between rounded-xl bg-white p-3.5 text-left shadow-sm active:bg-slate-50"
+            >
+              <span>
+                {slotIcon(s.slot_type)} {s.name}
+                {s.code && <span className="ml-2 text-xs text-slate-400">[{s.code}]</span>}
+              </span>
+              <span className="text-xs text-slate-400">
+                {SLOT_TYPE_LABEL[s.slot_type]}
+                {s.item_count > 0 && ` · ${s.item_count} 📦`}
+                {s.child_count > 0 && ` · ${s.child_count} 🗃️`}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {slots.length === 0 && !adding && (
+        <p className="text-sm text-slate-400">Noch keine Fächer — oben „+ Fach“ tippen.</p>
+      )}
+    </div>
+  );
+}
+
+// ---------- Slot-Detail ----------
+
+function SlotView({
+  slotId,
+  onOpenSlot,
+  openItem,
+  onAddItem,
+  onDeleted,
+}: {
+  slotId: number;
+  onOpenSlot: (id: number, name: string) => void;
+  openItem: (id: number) => void;
+  onAddItem: () => void;
+  onDeleted: () => void;
+}) {
+  const [children, setChildren] = useState<Slot[]>([]);
+  const [items, setItems] = useState<Item[]>([]);
+  const [slot, setSlot] = useState<Slot | null>(null);
+  const [furnitureId, setFurnitureId] = useState<number | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const reload = useCallback(() => {
+    api.childSlots(slotId).then(setChildren).catch(() => {});
+    api.items({ slot_id: slotId }).then(setItems).catch(() => {});
+    api
+      .getSlot(slotId)
+      .then((s) => {
+        setSlot(s);
+        setFurnitureId(s.furniture_id);
+      })
+      .catch(() => {});
+  }, [slotId]);
+  useEffect(reload, [reload]);
+
+  const rename = async () => {
+    const v = editName.trim();
+    setEditing(false);
+    if (!v || v === slot?.name) return;
+    try {
+      await api.updateSlot(slotId, { name: v });
+      reload();
+    } catch (e: any) {
+      setError(String(e.message ?? e));
+    }
+  };
+
+  const remove = async () => {
+    if (!slot || !window.confirm(`Fach „${slot.name}" wirklich löschen?\nNur leer löschbar (sonst Fehler).`)) return;
+    try {
+      await api.deleteSlot(slotId);
+      onDeleted();
+    } catch (e: any) {
+      setError(String(e.message ?? e));
+    }
+  };
+
+  return (
+    <div>
+      {error && <p className="mb-2 text-sm text-red-600">{error}</p>}
+
+      {slot && (
+        <div className="mb-3 rounded-xl bg-white p-3 shadow-sm">
+          {editing ? (
+            <div className="flex gap-1.5">
+              <input
+                autoFocus
+                className="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+                defaultValue={slot.name}
+                onChange={(e) => setEditName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") rename();
+                  if (e.key === "Escape") setEditing(false);
+                }}
+              />
+              <button onClick={rename} className="rounded-lg bg-vault-800 px-2.5 text-sm text-white">
+                OK
+              </button>
+            </div>
+          ) : (
+            <>
+              <p className="font-semibold">
+                {slotIcon(slot.slot_type)} {slot.name}
+                {slot.code && <span className="ml-2 text-xs font-normal text-slate-400">[{slot.code}]</span>}
+              </p>
+              <div className="mt-1.5 flex items-center gap-3 border-t border-slate-100 pt-1.5 text-xs text-vault-700">
+                <button
+                  onClick={() => {
+                    setEditName(slot.name);
+                    setEditing(true);
+                  }}
+                >
+                  ✏️ Umbenennen
+                </button>
+                <button onClick={remove} className="ml-auto text-red-600">
+                  🗑 Fach löschen
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {children.length > 0 && (
+        <>
+          <SectionTitle>Enthält</SectionTitle>
+          <ul className="space-y-2">
+            {children.map((s) => (
+              <li key={s.id}>
+                <button
+                  onClick={() => onOpenSlot(s.id, s.name)}
+                  className="flex w-full items-center justify-between rounded-xl bg-white p-3.5 text-left shadow-sm active:bg-slate-50"
+                >
+                  <span>
+                    {slotIcon(s.slot_type)} {s.name}
+                    {s.code && <span className="ml-2 text-xs text-slate-400">[{s.code}]</span>}
+                  </span>
+                  <span className="text-xs text-slate-400">
+                    {s.item_count > 0 && `${s.item_count} 📦`}
+                    {s.child_count > 0 && ` ${s.child_count} 🗃️`}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      <SectionTitle>Items in diesem Fach</SectionTitle>
+      {items.length === 0 && <p className="text-sm text-slate-400">Noch keine Items hier.</p>}
+      <ul className="space-y-2">
+        {items.map((it) => (
+          <li key={it.id}>
+            <button
+              onClick={() => openItem(it.id)}
+              className="flex w-full items-center gap-3 rounded-xl bg-white p-3 text-left shadow-sm active:bg-slate-50"
+            >
+              {it.images[0] ? (
+                <img src={it.images[0].thumb_url} alt="" className="h-12 w-12 rounded-lg object-cover" />
+              ) : (
+                <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-slate-200">📦</div>
+              )}
+              <span className="min-w-0">
+                <span className="block truncate font-medium">{it.name}</span>
+                {it.code && <span className="text-xs text-slate-400">[{it.code}]</span>}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      <div className="mt-4 space-y-2">
+        <button
+          onClick={onAddItem}
+          className="w-full rounded-xl border-2 border-dashed border-vault-700 py-3 font-semibold text-vault-700"
+        >
+          + Item hier erfassen
+        </button>
+        {furnitureId != null && (
+          <>
+            <button
+              onClick={() => setAdding((a) => !a)}
+              className="w-full rounded-xl border border-slate-300 bg-white py-2.5 text-sm font-medium"
+            >
+              🗃️ Unter-Karton / Fach anlegen
+            </button>
+            {adding && (
+              <AddSlotForm
+                furniture={{ id: furnitureId } as Furniture}
+                parentSlotId={slotId}
+                onCreated={() => {
+                  setAdding(false);
+                  reload();
+                }}
+              />
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------- Slot-Form ----------
+
+function AddSlotForm({
+  furniture,
+  parentSlotId,
+  onCreated,
+}: {
+  furniture: Furniture;
+  parentSlotId: number | null;
+  onCreated: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [type, setType] = useState<SlotType>("box");
+  const [row, setRow] = useState("");
+  const [col, setCol] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    if (!name.trim()) return;
+    setBusy(true);
+    try {
+      await api.createSlot({
+        furniture_id: furniture.id,
+        parent_slot_id: parentSlotId,
+        name: name.trim(),
+        slot_type: type,
+        row_index: row === "" ? null : parseInt(row, 10) - 1,
+        col_index: col === "" ? null : parseInt(col, 10) - 1,
+      });
+      onCreated();
+    } catch (e: any) {
+      setError(String(e.message ?? e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mb-3 space-y-2 rounded-xl bg-white p-3 shadow-sm">
+      {error && <p className="text-sm text-red-600">{error}</p>}
+      <input
+        className="w-full rounded-lg border border-slate-300 px-3 py-2"
+        placeholder="Name, z. B. Karton 05"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
+      <div className="flex gap-2">
+        <select
+          className="flex-1 rounded-lg border border-slate-300 bg-white px-2 py-2"
+          value={type}
+          onChange={(e) => setType(e.target.value as SlotType)}
+        >
+          {(Object.keys(SLOT_TYPE_LABEL) as SlotType[]).map((t) => (
+            <option key={t} value={t}>
+              {SLOT_TYPE_LABEL[t]}
+            </option>
+          ))}
+        </select>
+        <input
+          type="number"
+          min={1}
+          className="w-16 rounded-lg border border-slate-300 px-2 py-2"
+          placeholder="Reihe"
+          value={row}
+          onChange={(e) => setRow(e.target.value)}
+        />
+        <input
+          type="number"
+          min={1}
+          className="w-16 rounded-lg border border-slate-300 px-2 py-2"
+          placeholder="Spalte"
+          value={col}
+          onChange={(e) => setCol(e.target.value)}
+        />
+      </div>
+      <button
+        onClick={submit}
+        disabled={busy || !name.trim()}
+        className="w-full rounded-lg bg-vault-800 py-2.5 font-semibold text-white disabled:opacity-50"
+      >
+        Anlegen
+      </button>
+    </div>
+  );
+}
+
+// ---------- Kleinigkeiten ----------
+
+function useLocations(): [LocationTree[] | null, () => void] {
+  const [tree, setTree] = useState<LocationTree[] | null>(null);
+  const refresh = useCallback(() => {
+    api.locationTree().then(setTree).catch(() => setTree([]));
+  }, []);
+  useEffect(refresh, [refresh]);
+  return [tree, refresh];
+}
+
+function findLocation(nodes: LocationTree[], id: number): LocationTree | null {
+  for (const n of nodes) {
+    if (n.id === id) return n;
+    const hit = findLocation(n.children, id);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function countLocations(node: LocationTree): number {
+  return 1 + node.children.reduce((a, c) => a + countLocations(c), 0);
+}
+
+function countFurniture(node: LocationTree): number {
+  return node.children.reduce((a, c) => a + countFurniture(c), 0);
+}
+
+function slotIcon(t: SlotType): string {
+  return { shelf: "📚", drawer: "🗄️", box: "🗃️", compartment: "📁" }[t];
+}
+
+function SectionTitle({ children }: { children: ReactNode }) {
+  return (
+    <h3 className="mb-2 mt-5 text-xs font-bold uppercase tracking-wider text-slate-500">
+      {children}
+    </h3>
+  );
+}

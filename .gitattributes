@@ -1,0 +1,8 @@
+# Zeilenumbrüche erzwingen — Shell-/Docker-Dateien brauchen LF, sonst
+# scheitert der Build/Start auf Linux ("/bin/sh^M").
+*.sh    text eol=lf
+*.conf  text eol=lf
+Dockerfile text eol=lf
+.dockerignore text eol=lf
+.env.example text eol=lf
+* text=auto

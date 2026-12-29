@@ -1,0 +1,150 @@
+from datetime import datetime, timezone
+
+from sqlalchemy import (
+    Column,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Table,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from .database import Base
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+item_tags = Table(
+    "item_tags",
+    Base.metadata,
+    Column("item_id", ForeignKey("items.id", ondelete="CASCADE"), primary_key=True),
+    Column("tag_id", ForeignKey("tags.id", ondelete="CASCADE"), primary_key=True),
+)
+
+
+class Location(Base):
+    __tablename__ = "locations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    parent_id: Mapped[int | None] = mapped_column(
+        ForeignKey("locations.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+
+    children: Mapped[list["Location"]] = relationship(
+        back_populates="parent", cascade="all, delete-orphan"
+    )
+    parent: Mapped["Location | None"] = relationship(
+        back_populates="children", remote_side="Location.id"
+    )
+    furniture: Mapped[list["Furniture"]] = relationship(
+        back_populates="location", cascade="all, delete-orphan"
+    )
+    items: Mapped[list["Item"]] = relationship(back_populates="location")
+
+    __table_args__ = (UniqueConstraint("name", "parent_id", name="uq_location_name_parent"),)
+
+
+class Furniture(Base):
+    __tablename__ = "furniture"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    location_id: Mapped[int] = mapped_column(
+        ForeignKey("locations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    grid_rows: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    grid_cols: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    notes: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+
+    location: Mapped[Location] = relationship(back_populates="furniture")
+    slots: Mapped[list["Slot"]] = relationship(
+        back_populates="furniture",
+        cascade="all, delete-orphan",
+        foreign_keys="Slot.furniture_id",
+    )
+
+
+class Slot(Base):
+    __tablename__ = "slots"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    furniture_id: Mapped[int] = mapped_column(
+        ForeignKey("furniture.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    parent_slot_id: Mapped[int | None] = mapped_column(
+        ForeignKey("slots.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    slot_type: Mapped[str] = mapped_column(String(20), nullable=False, default="compartment")
+    code: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    row_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    col_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    furniture: Mapped[Furniture] = relationship(back_populates="slots")
+    parent_slot: Mapped["Slot | None"] = relationship(
+        back_populates="child_slots", remote_side="Slot.id"
+    )
+    child_slots: Mapped[list["Slot"]] = relationship(
+        back_populates="parent_slot", cascade="all, delete-orphan"
+    )
+    items: Mapped[list["Item"]] = relationship(back_populates="slot")
+
+
+class Tag(Base):
+    __tablename__ = "tags"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True, nullable=False, index=True)
+
+    items: Mapped[list["Item"]] = relationship(secondary=item_tags, back_populates="tags")
+
+
+class Item(Base):
+    __tablename__ = "items"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    location_id: Mapped[int | None] = mapped_column(
+        ForeignKey("locations.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    slot_id: Mapped[int | None] = mapped_column(
+        ForeignKey("slots.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    name: Mapped[str] = mapped_column(String(300), nullable=False, index=True)
+    code: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    notes: Mapped[str | None] = mapped_column(String(2000), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+    location: Mapped[Location | None] = relationship(back_populates="items")
+    slot: Mapped[Slot | None] = relationship(back_populates="items")
+    tags: Mapped[list[Tag]] = relationship(secondary=item_tags, back_populates="items")
+    images: Mapped[list["ItemImage"]] = relationship(
+        back_populates="item", cascade="all, delete-orphan", order_by="ItemImage.sort_order"
+    )
+
+
+class ItemImage(Base):
+    __tablename__ = "item_images"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[int] = mapped_column(
+        ForeignKey("items.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    file_path: Mapped[str] = mapped_column(String(500), nullable=False)
+    thumb_path: Mapped[str] = mapped_column(String(500), nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+    item: Mapped[Item] = relationship(back_populates="images")

@@ -1,0 +1,168 @@
+# VaultGrid API-Integrationstest (CRUD, Suche, Upload, Export)
+#
+#   python tests/api_smoke_test.py  (Standard: http://127.0.0.1:9011)
+# Gegen den Deploy-Stack:
+#   VAULTGRID_BASE=http://homeserver:9080 python tests/api_smoke_test.py
+#
+# Benötigt geseedete Datenbank (Seed-Daten werden für die Suchtests erwartet).
+import io
+import os
+import sys
+
+import httpx
+from PIL import Image
+
+BASE = os.environ.get("VAULTGRID_BASE", "http://127.0.0.1:9011") + "/api"
+HOST = BASE[: -len("/api")]
+V1 = f"{BASE}/v1"
+ok = 0
+fail = 0
+
+
+def check(name, cond, extra=""):
+    global ok, fail
+    if cond:
+        ok += 1
+        print(f"  PASS  {name}")
+    else:
+        fail += 1
+        print(f"  FAIL  {name}  {extra}")
+
+
+c = httpx.Client(timeout=20)
+
+# 1) Health
+r = c.get(f"{BASE}/health")
+check("health", r.status_code == 200 and r.json()["status"] == "ok", r.text)
+
+# 2) Suche nach Lego (direkter Namestreffer)
+r = c.get(f"{V1}/search", params={"q": "lego"})
+res = r.json()["results"]
+check("suche 'lego' -> 1 Treffer", len(res) == 1, str(res))
+if res:
+    check(
+        "lego Pfad 1.OG > Kinderzimmer > Wandschrank > Schublade 3",
+        res[0]["path_str"] == "1.OG > Kinderzimmer > Wandschrank > Schublade 3",
+        res[0]["path_str"],
+    )
+    check("lego Tag", res[0]["tags"] == ["lego"], str(res[0]["tags"]))
+
+# 3) Suche nach Ort "Schublade 3" (Ortstreffer -> Item)
+r = c.get(f"{V1}/search", params={"q": "Schublade 3"})
+names = [x["name"] for x in r.json()["results"]]
+check("suche 'Schublade 3' -> Lego-Treffer ueber Ort", "Lego Set 75192" in names, str(names))
+
+# 4) Suche nach Oberort "Keller"
+r = c.get(f"{V1}/search", params={"q": "keller"})
+names = sorted(x["name"] for x in r.json()["results"])
+check("suche 'keller' -> Zelt + Weihnachtsdeko", names == ["Weihnachtsdeko", "Zelt"], str(names))
+
+# 5) Suche ueber Slot-Code
+r = c.get(f"{V1}/search", params={"q": "BOX-K-04"})
+names = [x["name"] for x in r.json()["results"]]
+check("suche 'BOX-K-04' -> Weihnachtsdeko", "Weihnachtsdeko" in names, str(names))
+
+# 6) Code-Suche
+r = c.get(f"{V1}/search", params={"q": "75192"})
+check("suche '75192' ueber Code", any(x["name"] == "Lego Set 75192" for x in r.json()["results"]), r.text)
+
+# 7) CRUD: neue Location + Schrank + Schublade + Item mit Tags
+r = c.post(f"{V1}/locations", json={"name": "Testraum-Smoke"})
+check("create location", r.status_code == 201, r.text)
+test_loc = r.json()["id"]
+
+r = c.post(f"{V1}/furniture", json={"location_id": test_loc, "name": "Testtruhe", "grid_rows": 1, "grid_cols": 2})
+check("create furniture", r.status_code == 201, r.text)
+truhe = r.json()["id"]
+
+r = c.post(f"{V1}/slots", json={"furniture_id": truhe, "name": "Fach 1", "slot_type": "compartment", "row_index": 0, "col_index": 0})
+check("create slot", r.status_code == 201, r.text)
+fach = r.json()["id"]
+
+r = c.post(
+    f"{V1}/items",
+    json={"name": "Smoke-Kostüm", "quantity": 2, "tags": ["SmokeTest", "Kostüme"], "slot_id": fach, "notes": "Testdaten"},
+)
+check("create item mit Tags", r.status_code == 201 and sorted(t.lower() for t in r.json()["tags"]) == ["kostüme", "smoketest"], r.text)
+kostuem = r.json()["id"]
+check(
+    "item Pfad Testraum-Smoke > Testtruhe > Fach 1",
+    r.json()["path_str"] == "Testraum-Smoke > Testtruhe > Fach 1",
+    r.json()["path_str"],
+)
+
+# 8) Bild-Upload (PNG generiert) + WebP-Daemon
+buf = io.BytesIO()
+Image.new("RGB", (900, 700), (200, 30, 30)).save(buf, "PNG")
+r = c.post(f"{V1}/images/upload/{kostuem}", files={"files": ("test.png", buf.getvalue(), "image/png")})
+check("upload image", r.status_code == 201, r.text)
+if r.status_code == 201:
+    img = r.json()[0]
+    t = c.get(HOST + img["thumb_url"])
+    is_webp = t.status_code == 200 and t.content[:4] == b"RIFF" and t.content[8:12] == b"WEBP"
+    check("thumbnail ist WebP", is_webp, f"status={t.status_code}")
+    if is_webp:
+        im = Image.open(io.BytesIO(t.content))
+        check("thumbnail max 400px", max(im.size) <= 400, str(im.size))
+    f = c.get(HOST + img["url"])
+    check("original abrufbar", f.status_code == 200 and len(f.content) > 100, str(f.status_code))
+
+# 9) Suche liefert Thumbnail
+r = c.get(f"{V1}/search", params={"q": "Smoke-Kostüm"})
+res = r.json()["results"]
+check("suche liefert thumb_url", len(res) == 1 and res[0]["thumb_url"], str(res))
+
+# 10) Tag-Filter
+r = c.get(f"{V1}/search", params={"q": "", "tag": "smoketest"})
+check("tag-filter", len(r.json()["results"]) == 1, r.text)
+
+# 11) Update Item (Menge + Umzug in andere Location)
+r = c.patch(f"{V1}/items/{kostuem}", json={"quantity": 3, "slot_id": None, "location_id": test_loc})
+check("patch item -> location", r.status_code == 200 and r.json()["path_str"] == "Testraum-Smoke" and r.json()["quantity"] == 3, r.text)
+
+# 12) Items-Liste nach Slot
+r = c.get(f"{V1}/items", params={"slot_id": fach})
+check("items nach slot (umgezogen -> leer)", r.status_code == 200 and len(r.json()) == 0, r.text)
+
+# 13) Export
+r = c.get(f"{V1}/export/json")
+exp = r.json()
+check("export json", r.status_code == 200 and exp["app"] == "vaultgrid" and len(exp["items"]) >= 4, str(r.status_code))
+check("export hat Pfade", any(i["name"] == "Lego Set 75192" and i["path"][-1] == "Schublade 3" for i in exp["items"]))
+
+# 14) Location-Tree
+r = c.get(f"{V1}/locations/tree")
+names = {n["name"] for n in r.json()}
+check("tree Wurzeln", {"Keller", "EG", "1.OG"} <= names and "Testraum-Smoke" in names, str(names))
+
+def _flat_ids(nodes):
+    for n in nodes:
+        yield n["id"]
+        yield from _flat_ids(n.get("children", []))
+
+ids = list(_flat_ids(r.json()))
+n_all = len(c.get(f"{V1}/locations").json())
+check("tree ohne Duplikate (IDs == alle Orte)", len(ids) == len(set(ids)) == n_all, f"tree={len(ids)} uniq={len(set(ids))} db={n_all}")
+
+# 15) Geschuetztes Loeschen + Cascade nach Leeren
+r = c.delete(f"{V1}/locations/{test_loc}")
+check("delete location mit Item -> 409", r.status_code == 409, r.text)
+r = c.delete(f"{V1}/items/{kostuem}")
+check("delete item", r.status_code == 204, r.text)
+r = c.delete(f"{V1}/locations/{test_loc}")
+check("delete location danach leer -> 204", r.status_code == 204, r.text)
+r = c.get(f"{V1}/items/{kostuem}")
+check("item endgueltig weg", r.status_code == 404, str(r.status_code))
+r = c.get(f"{V1}/furniture/{truhe}")
+check("furniture nach cascade weg", r.status_code == 404, str(r.status_code))
+
+# 16) Validierung: Item ohne Ort
+r = c.post(f"{V1}/items", json={"name": "OhneOrt"})
+check("item ohne Ort -> 400", r.status_code == 400, r.text)
+
+# 17) Slots-Baum eines Moebels
+r = c.get(f"{V1}/slots/tree", params={"furniture_id": 1})
+check("slots tree", r.status_code == 200 and any(s["name"] == "Karton 04" for s in r.json()), r.text)
+
+print(f"\n{ok} PASS / {fail} FAIL")
+sys.exit(1 if fail else 0)

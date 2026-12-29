@@ -1,0 +1,465 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { api } from "../api";
+import type { Furniture, Item, LocationTree, Slot, Tag } from "../types";
+
+export interface CapturePreset {
+  location_id?: number;
+  slot_id?: number;
+}
+
+interface PlaceChoice {
+  kind: "location" | "slot";
+  id: number;
+  label: string;
+}
+
+const LS_KEY = "vg_last_place";
+
+const inputCls =
+  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-vault-700";
+
+export default function CapturePage({
+  preset,
+  onDone,
+}: {
+  preset: CapturePreset | null;
+  onDone: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [code, setCode] = useState("");
+  const [quantity, setQuantity] = useState(1);
+  const [notes, setNotes] = useState("");
+  const [tagList, setTagList] = useState<string[]>([]);
+  const [tagInput, setTagInput] = useState("");
+  const [allTags, setAllTags] = useState<Tag[]>([]);
+  const [files, setFiles] = useState<File[]>([]);
+  const [place, setPlace] = useState<PlaceChoice | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [created, setCreated] = useState<Item | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const tree = useTree();
+
+  // Ort bestimmen: Preset > zuletzt benutzt
+  useEffect(() => {
+    if (preset?.slot_id != null) {
+      api.slotPath(preset.slot_id).then((p) =>
+        setPlace({ kind: "slot", id: preset.slot_id!, label: p.join(" > ") })
+      );
+      return;
+    }
+    if (preset?.location_id != null && tree) {
+      const label = locationPath(tree, preset.location_id);
+      if (label) {
+        setPlace({ kind: "location", id: preset.location_id, label });
+        return;
+      }
+    }
+    if (!preset) {
+      try {
+        const saved = localStorage.getItem(LS_KEY);
+        if (saved) setPlace(JSON.parse(saved) as PlaceChoice);
+      } catch {
+        /* egal */
+      }
+    }
+  }, [preset, tree]);
+
+  useEffect(() => {
+    api.tags().then(setAllTags).catch(() => {});
+  }, []);
+
+  const previewUrls = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
+  useEffect(() => () => previewUrls.forEach((u) => URL.revokeObjectURL(u)), [previewUrls]);
+
+  const addTag = (t: string) => {
+    const clean = t.trim().toLowerCase().replace(/\s+/g, "-");
+    if (clean && !tagList.includes(clean)) setTagList((l) => [...l, clean]);
+    setTagInput("");
+  };
+
+  const resetForm = (keepPlace: PlaceChoice | null) => {
+    setName("");
+    setCode("");
+    setQuantity(1);
+    setNotes("");
+    setTagList([]);
+    setTagInput("");
+    setFiles([]);
+    setCreated(null);
+    setError(null);
+    setPlace(keepPlace);
+    if (fileInput.current) fileInput.current.value = "";
+  };
+
+  const submit = async () => {
+    if (!name.trim() || !place) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const item = await api.createItem({
+        name: name.trim(),
+        code: code.trim() || null,
+        quantity,
+        notes: notes.trim() || null,
+        location_id: place.kind === "location" ? place.id : null,
+        slot_id: place.kind === "slot" ? place.id : null,
+        tags: tagList,
+      });
+      if (files.length > 0) {
+        try {
+          await api.uploadImages(item.id, files);
+        } catch (e: any) {
+          setError(`Item gespeichert, aber Bild-Upload fehlte teilweise: ${e.message ?? e}`);
+        }
+      }
+      localStorage.setItem(LS_KEY, JSON.stringify(place));
+      onDone();
+      setCreated(item);
+    } catch (e: any) {
+      setError(String(e.message ?? e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (created) {
+    return (
+      <div className="p-4">
+        <div className="rounded-xl bg-white p-6 text-center shadow-sm">
+          <p className="text-4xl">✅</p>
+          <h2 className="mt-2 text-lg font-bold">{created.name}</h2>
+          <p className="mt-1 text-sm font-medium text-vault-700">📍 {created.path_str}</p>
+          <div className="mt-5 flex gap-3">
+            <button
+              onClick={() => resetForm(place)}
+              className="flex-1 rounded-xl bg-vault-800 py-3 font-semibold text-white"
+            >
+              + Weiteres erfassen
+            </button>
+            <button
+              onClick={() => resetForm(place)}
+              className="flex-1 rounded-xl border border-slate-300 py-3 font-semibold"
+            >
+              Fertig
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-4">
+      <h2 className="mb-3 text-lg font-bold">Neuen Gegenstand erfassen</h2>
+
+      <input
+        ref={fileInput}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        multiple
+        className="hidden"
+        onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
+      />
+      <button
+        onClick={() => fileInput.current?.click()}
+        className="w-full rounded-xl border-2 border-dashed border-vault-700 bg-white py-5 text-vault-700"
+      >
+        📸 {files.length > 0 ? `${files.length} Foto(s) ausgewählt` : "Foto machen / auswählen"}
+      </button>
+      {previewUrls.length > 0 && (
+        <div className="mt-2 flex gap-2 overflow-x-auto">
+          {previewUrls.map((u) => (
+            <img key={u} src={u} alt="" className="h-16 w-16 rounded-lg object-cover" />
+          ))}
+        </div>
+      )}
+
+      <div className="mt-4 space-y-3">
+        <div>
+          <label className="mb-1 block text-sm font-medium text-slate-600">Name *</label>
+          <input className={inputCls} placeholder="z. B. Lego Set 75192" value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
+        <div className="flex gap-3">
+          <div className="flex-1">
+            <label className="mb-1 block text-sm font-medium text-slate-600">Code / Nummer</label>
+            <input className={inputCls} placeholder="z. B. 75192" value={code} onChange={(e) => setCode(e.target.value)} />
+          </div>
+          <div className="w-24">
+            <label className="mb-1 block text-sm font-medium text-slate-600">Menge</label>
+            <input
+              type="number"
+              min={0}
+              className={inputCls}
+              value={quantity}
+              onChange={(e) => setQuantity(parseInt(e.target.value || "0", 10))}
+            />
+          </div>
+        </div>
+        <div>
+          <label className="mb-1 block text-sm font-medium text-slate-600">Notizen</label>
+          <textarea className={inputCls} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        </div>
+
+        {/* Ort */}
+        <div>
+          <label className="mb-1 block text-sm font-medium text-slate-600">Wo liegt es? *</label>
+          <button
+            onClick={() => setPickerOpen(true)}
+            className={`w-full rounded-lg border px-3 py-2.5 text-left ${
+              place ? "border-vault-700 bg-vault-50 font-medium text-vault-800" : "border-slate-300 bg-white text-slate-400"
+            }`}
+          >
+            📍 {place ? place.label : "Ort auswählen …"}
+          </button>
+        </div>
+
+        {/* Tags */}
+        <div>
+          <label className="mb-1 block text-sm font-medium text-slate-600">Tags</label>
+          <div className="flex gap-2">
+            <input
+              className={inputCls}
+              placeholder="Tag tippen + Enter"
+              value={tagInput}
+              onChange={(e) => setTagInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === ",") {
+                  e.preventDefault();
+                  addTag(tagInput);
+                }
+              }}
+            />
+            <button
+              onClick={() => addTag(tagInput)}
+              className="rounded-lg border border-slate-300 bg-white px-3"
+            >
+              +
+            </button>
+          </div>
+          {tagList.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {tagList.map((t) => (
+                <button
+                  key={t}
+                  onClick={() => setTagList((l) => l.filter((x) => x !== t))}
+                  className="rounded-full bg-vault-800 px-3 py-1 text-sm text-white"
+                >
+                  #{t} ✕
+                </button>
+              ))}
+            </div>
+          )}
+          {allTags.filter((t) => !tagList.includes(t.name)).length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {allTags
+                .filter((t) => !tagList.includes(t.name))
+                .slice(0, 12)
+                .map((t) => (
+                  <button
+                    key={t.id}
+                    onClick={() => addTag(t.name)}
+                    className="rounded-full border border-slate-300 bg-white px-3 py-1 text-sm text-slate-600"
+                  >
+                    #{t.name}
+                  </button>
+                ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+
+      <button
+        onClick={submit}
+        disabled={busy || !name.trim() || !place}
+        className="mt-5 w-full rounded-xl bg-vault-800 py-3.5 text-lg font-bold text-white disabled:opacity-40"
+      >
+        {busy ? "Speichere …" : "💾 Speichern"}
+      </button>
+
+      {pickerOpen && (
+        <PlacePicker
+          tree={tree}
+          onSelect={(p) => {
+            setPlace(p);
+            setPickerOpen(false);
+          }}
+          onClose={() => setPickerOpen(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+// ---------- Breadcrumb-Ortspicker ----------
+
+type PickerLevel =
+  | { kind: "location"; id: number | null; name: string } // null = Wurzel (Haus)
+  | { kind: "furniture"; id: number; name: string }
+  | { kind: "slot"; id: number; name: string };
+
+function PlacePicker({
+  tree,
+  onSelect,
+  onClose,
+}: {
+  tree: LocationTree[] | null;
+  onSelect: (p: PlaceChoice) => void;
+  onClose: () => void;
+}) {
+  const [stack, setStack] = useState<PickerLevel[]>([{ kind: "location", id: null, name: "Haus" }]);
+  const top = stack[stack.length - 1];
+  const pathLabel = stack.slice(1).map((s) => s.name).join(" > ") || "Haus";
+
+  const [furniture, setFurniture] = useState<Furniture[]>([]);
+  const [slots, setSlots] = useState<Slot[]>([]);
+
+  useEffect(() => {
+    if (top.kind === "location" && top.id != null) {
+      api.furniture(top.id).then(setFurniture).catch(() => setFurniture([]));
+    } else if (top.kind === "furniture") {
+      api.slots(top.id).then((s) => setSlots(s.filter((x) => x.parent_slot_id == null))).catch(() => setSlots([]));
+    } else if (top.kind === "slot") {
+      api.childSlots(top.id).then(setSlots).catch(() => setSlots([]));
+    }
+  }, [top]);
+
+  const childLocations =
+    top.kind === "location"
+      ? top.id == null
+        ? tree ?? []
+        : findLoc(tree ?? [], top.id)?.children ?? []
+      : [];
+
+  const push = (l: PickerLevel) => setStack((s) => [...s, l]);
+
+  return (
+    <div className="fixed inset-0 z-40 flex flex-col bg-white">
+      <div className="sticky top-0 bg-vault-900 p-3 text-white">
+        <div className="flex items-center justify-between">
+          <span className="font-semibold">Ort wählen</span>
+          <button onClick={onClose} className="rounded-full px-3 py-1 hover:bg-white/10">
+            ✕
+          </button>
+        </div>
+        <nav className="mt-1 flex flex-wrap gap-1 text-xs text-slate-300">
+          {stack.map((c, i) => (
+            <span key={i} className="flex items-center gap-1">
+              {i > 0 && <span>›</span>}
+              <button className={i === stack.length - 1 ? "font-bold text-white" : ""} onClick={() => setStack((s) => s.slice(0, i + 1))}>
+                {c.name}
+              </button>
+            </span>
+          ))}
+        </nav>
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-3">
+        {/* Aktuellen Ort wählen */}
+        {(top.kind === "location" && top.id != null) || top.kind === "slot" ? (
+          <button
+            onClick={() =>
+              top.kind === "location"
+                ? onSelect({ kind: "location", id: top.id!, label: pathLabel })
+                : onSelect({ kind: "slot", id: top.id, label: pathLabel })
+            }
+            className="mb-3 w-full rounded-xl bg-vault-800 py-3 font-semibold text-white"
+          >
+            📍 Hier ablegen: {pathLabel}
+          </button>
+        ) : null}
+
+        {childLocations.length > 0 && (
+          <div className="grid grid-cols-2 gap-2">
+            {childLocations.map((c) => (
+              <button
+                key={c.id}
+                onClick={() => push({ kind: "location", id: c.id, name: c.name })}
+                className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-left font-semibold"
+              >
+                🚪 {c.name}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {top.kind === "location" && top.id != null && (
+          <ul className="mt-2 space-y-2">
+            {furniture.map((f) => (
+              <li key={f.id}>
+                <button
+                  onClick={() => push({ kind: "furniture", id: f.id, name: f.name })}
+                  className="w-full rounded-xl border border-slate-200 bg-white p-3.5 text-left"
+                >
+                  🗄️ {f.name}
+                  <span className="float-right text-xs text-slate-400">{f.slot_count} Fächer</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {(top.kind === "furniture" || top.kind === "slot") && (
+          <ul className="mt-2 space-y-2">
+            {slots.map((s) => (
+              <li key={s.id}>
+                <button
+                  onClick={() => push({ kind: "slot", id: s.id, name: s.name })}
+                  className="w-full rounded-xl border border-slate-200 bg-white p-3.5 text-left"
+                >
+                  {slotEmoji(s.slot_type)} {s.name}
+                  {s.code && <span className="ml-2 text-xs text-slate-400">[{s.code}]</span>}
+                  {(s.child_count > 0 || s.item_count > 0) && (
+                    <span className="float-right text-xs text-slate-400">
+                      {s.item_count > 0 && `${s.item_count} 📦`}
+                      {s.child_count > 0 && ` ${s.child_count} 🗃️`}
+                    </span>
+                  )}
+                </button>
+              </li>
+            ))}
+            {slots.length === 0 && <p className="p-2 text-sm text-slate-400">Keine Fächer (bisher). Leere Ebene ist ok — über „Hier ablegen“ nicht möglich, erst Fach anlegen (Tab Orte).</p>}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------- Helfer ----------
+
+function useTree(): LocationTree[] | null {
+  const [tree, setTree] = useState<LocationTree[] | null>(null);
+  useEffect(() => {
+    api.locationTree().then(setTree).catch(() => setTree([]));
+  }, []);
+  return tree;
+}
+
+function findLoc(nodes: LocationTree[], id: number): LocationTree | null {
+  for (const n of nodes) {
+    if (n.id === id) return n;
+    const hit = findLoc(n.children, id);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function locationPath(nodes: LocationTree[], id: number, prefix: string[] = []): string | null {
+  for (const n of nodes) {
+    const p = [...prefix, n.name];
+    if (n.id === id) return p.join(" > ");
+    const hit = locationPath(n.children, id, p);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function slotEmoji(t: Slot["slot_type"]): string {
+  return { shelf: "📚", drawer: "🗄️", box: "🗃️", compartment: "📁" }[t];
+}

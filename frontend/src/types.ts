@@ -1,0 +1,88 @@
+export interface Location {
+  id: number;
+  name: string;
+  parent_id: number | null;
+}
+
+export interface LocationTree extends Location {
+  children: LocationTree[];
+}
+
+export interface Furniture {
+  id: number;
+  location_id: number;
+  name: string;
+  grid_rows: number | null;
+  grid_cols: number | null;
+  notes: string | null;
+  slot_count: number;
+  item_count: number;
+}
+
+export type SlotType = "shelf" | "drawer" | "box" | "compartment";
+
+export interface Slot {
+  id: number;
+  furniture_id: number;
+  parent_slot_id: number | null;
+  name: string;
+  slot_type: SlotType;
+  code: string | null;
+  row_index: number | null;
+  col_index: number | null;
+  item_count: number;
+  child_count: number;
+}
+
+export interface ItemImage {
+  id: number;
+  item_id: number;
+  sort_order: number;
+  url: string;
+  thumb_url: string;
+}
+
+export interface Item {
+  id: number;
+  name: string;
+  code: string | null;
+  quantity: number;
+  notes: string | null;
+  location_id: number | null;
+  slot_id: number | null;
+  created_at: string;
+  updated_at: string;
+  tags: string[];
+  path: string[];
+  path_str: string;
+  images: ItemImage[];
+}
+
+export interface ItemBrief {
+  id: number;
+  name: string;
+  code: string | null;
+  quantity: number;
+  tags: string[];
+  path_str: string;
+  thumb_url: string | null;
+}
+
+export interface SearchResult {
+  query: string;
+  count: number;
+  results: ItemBrief[];
+}
+
+export interface Tag {
+  id: number;
+  name: string;
+  item_count: number;
+}
+
+export const SLOT_TYPE_LABEL: Record<SlotType, string> = {
+  shelf: "Boden",
+  drawer: "Schublade",
+  box: "Karton",
+  compartment: "Fach",
+};

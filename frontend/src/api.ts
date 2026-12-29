@@ -1,0 +1,110 @@
+import type {
+  Furniture,
+  Item,
+  ItemImage,
+  Location,
+  LocationTree,
+  SearchResult,
+  Slot,
+  Tag,
+} from "./types";
+
+const BASE = "/api/v1";
+
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, options);
+  if (!res.ok) {
+    let detail = `Fehler ${res.status}`;
+    try {
+      const body = await res.json();
+      if (typeof body.detail === "string") detail = body.detail;
+      else if (Array.isArray(body.detail)) detail = body.detail.map((d: any) => d.msg).join(", ");
+    } catch {
+      /* HTML-Fehlerseite etc. */
+    }
+    throw new Error(detail);
+  }
+  if (res.status === 204) return undefined as T;
+  return res.json();
+}
+
+const jsonInit = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+export const api = {
+  // Locations
+  locationTree: () => request<LocationTree[]>("/locations/tree"),
+  locations: () => request<Location[]>("/locations"),
+  createLocation: (p: { name: string; parent_id: number | null }) =>
+    request<Location>("/locations", jsonInit("POST", p)),
+  updateLocation: (id: number, p: Partial<Pick<Location, "name" | "parent_id">>) =>
+    request<Location>(`/locations/${id}`, jsonInit("PATCH", p)),
+  deleteLocation: (id: number) => request<void>(`/locations/${id}`, { method: "DELETE" }),
+
+  // Furniture
+  furniture: (locationId?: number) =>
+    request<Furniture[]>(`/furniture${locationId != null ? `?location_id=${locationId}` : ""}`),
+  getFurniture: (id: number) => request<Furniture>(`/furniture/${id}`),
+  createFurniture: (p: Partial<Furniture> & { location_id: number; name: string }) =>
+    request<Furniture>("/furniture", jsonInit("POST", p)),
+  updateFurniture: (
+    id: number,
+    p: Partial<Pick<Furniture, "name" | "notes" | "grid_rows" | "grid_cols" | "location_id">>
+  ) => request<Furniture>(`/furniture/${id}`, jsonInit("PATCH", p)),
+  deleteFurniture: (id: number) => request<void>(`/furniture/${id}`, { method: "DELETE" }),
+
+  // Slots
+  slots: (furnitureId: number) => request<Slot[]>(`/slots?furniture_id=${furnitureId}`),
+  getSlot: (id: number) => request<Slot>(`/slots/${id}`),
+  slotPath: (id: number) => request<string[]>(`/slots/${id}/path`),
+  childSlots: (parentSlotId: number) =>
+    request<Slot[]>(`/slots?parent_slot_id=${parentSlotId}`),
+  createSlot: (p: Partial<Slot> & { furniture_id: number; name: string }) =>
+    request<Slot>("/slots", jsonInit("POST", p)),
+  updateSlot: (
+    id: number,
+    p: Partial<Pick<Slot, "name" | "slot_type" | "code" | "row_index" | "col_index">>
+  ) => request<Slot>(`/slots/${id}`, jsonInit("PATCH", p)),
+  deleteSlot: (id: number) => request<void>(`/slots/${id}`, { method: "DELETE" }),
+
+  // Items
+  items: (params: { slot_id?: number; location_id?: number }) => {
+    const qs = Object.entries(params)
+      .map(([k, v]) => `${k}=${v}`)
+      .join("&");
+    return request<Item[]>(`/items${qs ? `?${qs}` : ""}`);
+  },
+  getItem: (id: number) => request<Item>(`/items/${id}`),
+  createItem: (p: {
+    name: string;
+    code?: string | null;
+    quantity: number;
+    notes?: string | null;
+    location_id?: number | null;
+    slot_id?: number | null;
+    tags: string[];
+  }) => request<Item>("/items", jsonInit("POST", p)),
+  updateItem: (id: number, p: Record<string, unknown>) =>
+    request<Item>(`/items/${id}`, jsonInit("PATCH", p)),
+  deleteItem: (id: number) => request<void>(`/items/${id}`, { method: "DELETE" }),
+
+  // Tags
+  tags: () => request<Tag[]>("/tags"),
+
+  // Suche
+  search: (q: string, tag?: string) =>
+    request<SearchResult>(
+      `/search?q=${encodeURIComponent(q)}${tag ? `&tag=${encodeURIComponent(tag)}` : ""}`
+    ),
+
+  // Bilder
+  uploadImages: (itemId: number, files: File[]) => {
+    const form = new FormData();
+    files.forEach((f) => form.append("files", f));
+    return request<ItemImage[]>(`/images/upload/${itemId}`, { method: "POST", body: form });
+  },
+  deleteImage: (id: number) => request<void>(`/images/${id}`, { method: "DELETE" }),
+};

@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.pyc
+.venv*/
+test_vg.db
+dev.db
+test_uploads/
+uploads/
+
+# Node
+frontend/node_modules/
+frontend/dist/
+
+# Umgebungsvariablen (Enthalt: POSTGRES_PASSWORD!)
+.env
+
+# IDE / OS
+.idea/
+.vscode/
+Thumbs.db

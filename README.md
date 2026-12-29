@@ -1,0 +1,89 @@
+# VaultGrid 🗄️
+
+Selbst gehostetes, lokales Hausinventar-System: erfasse und finde Gegenstände bis auf Schrank-, Regal- oder Schubladen-Ebene — z. B. `1.OG > Kinderzimmer > Wandschrank > Schublade 3 > Lego Set 75192`.
+
+## Tech-Stack
+
+| Service   | Technologie |
+|-----------|-------------|
+| `db`      | PostgreSQL 16 (Alpine) |
+| `backend` | Python 3.12 · FastAPI · SQLAlchemy 2.0 · Alembic · Pillow |
+| `frontend`| React + Vite + TypeScript + Tailwind (via Nginx, `/api`-Proxy auf Backend) |
+
+## Schnellstart
+
+```bash
+cp .env.example .env      # POSTGRES_PASSWORD setzen!
+docker compose up -d --build
+```
+
+- App: `http://<server>:9080` (Port über `HTTP_PORT` in `.env` änderbar)
+- API-Doku (Swagger): `http://<server>:9080/api/docs`
+
+Beim ersten Start wandert die Alembic-Migration automatisch, und bei `SEED_ON_START=1`
+werden Beispiel-Daten angelegt (Keller > Großer Schrank > Karton 04 > Weihnachtsdeko,
+Keller > Unter der Treppe > Zelt, 1.OG > Kinderzimmer > Wandschrank > Schublade 3 > Lego Set 75192).
+Der Seed ist idempotent — er greift nur, wenn noch keine Items existieren.
+
+## Projektstruktur
+
+```
+VaultGrid/
+├── docker-compose.yml      # db + backend + frontend, Volumes pgdata & uploads
+├── .env.example            # POSTGRES_USER/_PASSWORD, SEED_ON_START, HTTP_PORT
+├── backend/
+│   ├── app/                # FastAPI-App (Router: locations, furniture, slots,
+│   │   │                   #   items, tags, images, search, export)
+│   │   ├── models.py       # Datenmodell (Orte-Baum, Möbel, Slots, Items, Tags, Bilder)
+│   │   └── thumbnails.py   # Bild-Upload -> Original + WebP-Daumen (max 400 px)
+│   ├── alembic/            # Migrationen (0001_initial)
+│   ├── seed.py             # Beispiel-Daten (CLI: python seed.py [--force])
+│   └── entrypoint.sh       # migrate -> seed -> uvicorn
+└── frontend/               # React/Vite/Tailwind, Nginx-Config mit SPA-Fallback
+```
+
+## API-Kernpunkte
+
+- `GET /api/v1/search?q=` — sucht in Item-Name/-Code/-Notizen, Tags **und** dem
+  vollständigen Ortspfad (Treffer wie „Schublade 3“ oder „Keller“ finden alle Items darin).
+  Liefert Breadcrumb-Pfad + erstes Thumbnail. Optional `&tag=` zum Filtern.
+- `POST /api/v1/images/upload/{item_id}` — Multi-Upload (multipart, max 15 MB/Datei,
+  max 10 Dateien), legt WebP-Thumbnails (max 400 px) unter `UPLOAD_DIR` ab.
+- `GET /api/v1/export/json` — Vollexport (Orte, Möbel, Slots, Items inkl. Pfade, Tags, Bilder-Metadaten).
+- Löschschutz: Orte/Möbel/Fächer mit Items darin lassen sich nicht löschen (HTTP 409).
+
+## Backup
+
+Alles persistente liegt in zwei Docker-Volumes:
+
+```bash
+# Postgres-Daten
+docker compose exec -T db pg_dump -U vaultgrid vaultgrid > backup_$(date +%F).sql
+
+# Bilder (Originale + Thumbnails)
+docker run --rm -v vaultgrid_uploads:/data -v "$PWD":/backup alpine \
+  tar czf /backup/uploads_$(date +%F).tar.gz -C /data .
+```
+
+Restore: `psql` aus dem SQL-Dump einspielen, Uploads-Tar in das Volume entpacken.
+(Namen der Volumes prüfen: `docker volume ls`.)
+
+## Entwicklung ohne Docker
+
+```bash
+# Backend (SQLite-Fallback + eigener venv)
+cd backend && uv venv --python 3.12 .venv && uv pip install -r requirements.txt httpx
+DATABASE_URL="sqlite:///./dev.db" UPLOAD_DIR=./uploads alembic upgrade head
+python seed.py
+uvicorn app.main:app --reload --port 9011
+
+# Frontend (Dev-Server auf :9050, Proxy auf :9011)
+cd frontend && npm install && npm run dev
+```
+
+Smoke-Test gegen eine laufende Backend-Instanz:
+
+```bash
+cd backend && python tests/api_smoke_test.py            # gegen http://127.0.0.1:9011
+VAULTGRID_BASE=http://<server>:9080 python tests/api_smoke_test.py   # gegen den Deploy-Stack
+```
