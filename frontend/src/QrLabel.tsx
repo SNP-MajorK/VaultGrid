@@ -31,6 +31,7 @@ export default function QrLabelModal({
 
   // Dymo LabelWriter 450: max. 62 mm quer zum Druckkopf, 56 mm bedruckbar
   const DYMO_SIZES: Record<string, { label: string; w: number; h: number }> = {
+    "89x41": { label: "DYMO 89×41", w: 89, h: 41 },
     "57x32": { label: "DYMO 57×32", w: 57, h: 32 },
     "89x28": { label: "DYMO 89×28", w: 89, h: 28 },
     "89x36": { label: "DYMO 89×36", w: 89, h: 36 },
