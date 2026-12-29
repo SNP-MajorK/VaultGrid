@@ -1,6 +1,7 @@
 import type {
   Furniture,
   Item,
+  ItemBrief,
   ItemImage,
   Location,
   LocationTree,
@@ -78,6 +79,7 @@ export const api = {
     return request<Item[]>(`/items${qs ? `?${qs}` : ""}`);
   },
   getItem: (id: number) => request<Item>(`/items/${id}`),
+  lentItems: () => request<ItemBrief[]>("/items/lent"),
   createItem: (p: {
     name: string;
     code?: string | null;

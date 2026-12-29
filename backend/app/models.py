@@ -118,6 +118,9 @@ class Item(Base):
     code: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
     quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     notes: Mapped[str | None] = mapped_column(String(2000), nullable=True)
+    lent_to: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    lent_where: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    lent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )

@@ -24,6 +24,9 @@ export default function ItemPage({
   const [quantity, setQuantity] = useState(1);
   const [notes, setNotes] = useState("");
   const [tagsText, setTagsText] = useState("");
+  const [lent, setLent] = useState(false);
+  const [lentTo, setLentTo] = useState("");
+  const [lentWhere, setLentWhere] = useState("");
 
   const load = () => {
     api
@@ -35,6 +38,9 @@ export default function ItemPage({
         setQuantity(it.quantity);
         setNotes(it.notes ?? "");
         setTagsText(it.tags.join(", "));
+        setLent(!!it.lent_at);
+        setLentTo(it.lent_to ?? "");
+        setLentWhere(it.lent_where ?? "");
       })
       .catch((e) => setError(String(e.message ?? e)));
   };
@@ -44,14 +50,34 @@ export default function ItemPage({
   const save = async () => {
     setBusy(true);
     try {
-      await api.updateItem(itemId, {
+      const payload: Record<string, unknown> = {
         name,
         code: code || null,
         quantity,
         notes: notes || null,
         tags: tagsText.split(",").map((t) => t.trim()).filter(Boolean),
-      });
+      };
+      if (lent) {
+        payload.lent_to = lentTo.trim() || null;
+        payload.lent_where = lentWhere.trim() || null;
+      } else if (item?.lent_at) {
+        payload.clear_lent = true;
+      }
+      await api.updateItem(itemId, payload);
       setEditing(false);
+      load();
+      onChanged();
+    } catch (e: any) {
+      setError(String(e.message ?? e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const markBack = async () => {
+    setBusy(true);
+    try {
+      await api.updateItem(itemId, { clear_lent: true });
       load();
       onChanged();
     } catch (e: any) {
@@ -91,6 +117,25 @@ export default function ItemPage({
       <p className="mt-1 text-sm font-medium text-vault-700">
         📍 {item.path_str || "Kein Ort hinterlegt"}
       </p>
+
+      {item.lent_at && !editing && (
+        <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-4">
+          <p className="font-semibold text-amber-900">
+            {item.lent_to ? `⏳ Verliehen an ${item.lent_to}` : "🔧 In Benutzung"}
+          </p>
+          {item.lent_where && <p className="mt-0.5 text-sm text-amber-800">📍 {item.lent_where}</p>}
+          <p className="mt-0.5 text-xs text-amber-700">
+            seit {new Date(item.lent_at).toLocaleDateString("de-DE")}
+          </p>
+          <button
+            onClick={markBack}
+            disabled={busy}
+            className="mt-3 w-full rounded-xl bg-amber-600 py-2.5 font-semibold text-white disabled:opacity-50"
+          >
+            ↩️ Zurück — wieder im Haus
+          </button>
+        </div>
+      )}
 
       {item.images.length > 0 && (
         <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
@@ -177,6 +222,39 @@ export default function ItemPage({
           <Field label="Tags (Komma-getrennt)">
             <input className={inputCls} value={tagsText} onChange={(e) => setTagsText(e.target.value)} />
           </Field>
+
+          <div className="rounded-xl border border-slate-200 p-3">
+            <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+              <input
+                type="checkbox"
+                checked={lent}
+                onChange={(e) => setLent(e.target.checked)}
+                className="h-5 w-5 accent-amber-600"
+              />
+              ⏳ Verliehen / gerade in Benutzung
+            </label>
+            {lent && (
+              <div className="mt-3 space-y-3">
+                <Field label="An wen? (leer = nur in Benutzung)">
+                  <input
+                    className={inputCls}
+                    value={lentTo}
+                    onChange={(e) => setLentTo(e.target.value)}
+                    placeholder="z. B. Max, Nachbar Tom"
+                  />
+                </Field>
+                <Field label="Wo? (optional)">
+                  <input
+                    className={inputCls}
+                    value={lentWhere}
+                    onChange={(e) => setLentWhere(e.target.value)}
+                    placeholder="z. B. bei Opa, auf der Baustelle"
+                  />
+                </Field>
+              </div>
+            )}
+          </div>
+
           <div className="flex gap-3">
             <button
               onClick={save}

@@ -187,5 +187,22 @@ if tag:
     r = c.get(f"{V1}/items/{lego}")
     check("tag von item entfernt", "smoke-tag-2" not in r.json()["tags"], r.text)
 
+# 19) Verleih-Status: setzen, Liste, zuruecksetzen
+stabile_schublade = c.get(f"{V1}/items/{lego}").json()["slot_id"]
+r = c.post(f"{V1}/items", json={"name": "Bohrmaschine Smoke", "quantity": 1, "slot_id": stabile_schublade})
+lend_id = r.json()["id"]
+r = c.patch(f"{V1}/items/{lend_id}", json={"lent_to": "Max", "lent_where": "Bei Opa"})
+check("item verliehen (lent_at gesetzt)", r.status_code == 200 and r.json()["lent_to"] == "Max" and r.json()["lent_at"], r.text)
+r = c.get(f"{V1}/items/lent")
+check("verliehen-liste mit item", r.status_code == 200 and any(x["id"] == lend_id for x in r.json()), r.text)
+r = c.get(f"{V1}/search", params={"q": "Bohrmaschine Smoke"})
+hit = next((x for x in r.json()["results"] if x["id"] == lend_id), None)
+check("suche zeigt verliehen-status", hit is not None and hit["lent_to"] == "Max", str(hit))
+r = c.patch(f"{V1}/items/{lend_id}", json={"clear_lent": True})
+check("verleih zurueckgesetzt", r.json()["lent_to"] is None and r.json()["lent_at"] is None, r.text)
+r = c.get(f"{V1}/items/lent")
+check("verliehen-liste nach zurueck leer", not any(x["id"] == lend_id for x in r.json()), r.text)
+c.delete(f"{V1}/items/{lend_id}")
+
 print(f"\n{ok} PASS / {fail} FAIL")
 sys.exit(1 if fail else 0)

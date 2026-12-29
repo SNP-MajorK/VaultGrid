@@ -169,6 +169,12 @@ export default function SearchPage({ openItem }: { openItem: (id: number) => voi
                     <p className="truncate text-sm text-vault-700">
                       {it.path_str || "Kein Ort"}
                     </p>
+                    {it.lent_at && (
+                      <p className="truncate text-xs font-medium text-amber-600">
+                        {it.lent_to ? `⏳ verliehen an ${it.lent_to}` : "🔧 in Benutzung"}
+                        {it.lent_where ? ` · 📍 ${it.lent_where}` : ""}
+                      </p>
+                    )}
                     {it.tags.length > 0 && (
                       <p className="truncate text-xs text-slate-400">
                         {it.tags.map((t) => `#${t}`).join(" ")}

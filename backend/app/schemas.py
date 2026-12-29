@@ -178,6 +178,9 @@ class ItemUpdate(BaseModel):
     location_id: int | None = None
     slot_id: int | None = None
     tags: list[str] | None = None
+    lent_to: str | None = Field(default=None, max_length=200)
+    lent_where: str | None = Field(default=None, max_length=300)
+    clear_lent: bool = False
 
 
 class ItemOut(BaseModel):
@@ -191,6 +194,9 @@ class ItemOut(BaseModel):
     slot_id: int | None
     created_at: datetime
     updated_at: datetime
+    lent_to: str | None = None
+    lent_where: str | None = None
+    lent_at: datetime | None = None
     tags: list[str] = []
     path: list[str] = []
     path_str: str = ""
@@ -211,6 +217,9 @@ class ItemBrief(BaseModel):
     tags: list[str] = []
     path_str: str = ""
     thumb_url: str | None = None
+    lent_to: str | None = None
+    lent_where: str | None = None
+    lent_at: datetime | None = None
 
     @field_validator("tags", mode="before")
     @classmethod

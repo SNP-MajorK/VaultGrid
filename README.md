@@ -65,6 +65,17 @@ Foto vom QR machen → die App springt zum Ziel (anderer Text im QR wird als Suc
 *Hinweis:* Labels immer vom Server ausdrucken, über den sie später auch geöffnet werden
 (gleiche Adresse, z. B. `http://raspberrypi:9080`), sonst verweist der QR ins Leere.
 
+## ⏳ Verliehen / in Benutzung
+
+Jedes Item kann als **verliehen** oder **in Benutzung** markiert werden — mit Person und optionalem Ort:
+
+- Item öffnen → Bearbeiten → **⏳ Verliehen / gerade in Benutzung** ankreuzen, „An wen?“ und optional „Wo?“ eintragen. Das Startdatum setzt die App automatisch.
+- Auf der Item-Seite erscheint ein auffälliges Banner mit **„↩️ Zurück — wieder im Haus“**, sobald der Gegenstand zurück ist (ein Klick genügt).
+- Die **Suche** zeigt den Status direkt am Treffer (⏳ verliehen an Max · 📍 bei Opa).
+- In **Einstellungen (⚙️)** listet der Abschnitt **„⏳ Außer Haus“** alles, was gerade unterwegs ist — inklusive „gehört nach“-Heimweg. Tippen öffnet das Item.
+
+Der Status ist Teil des JSON-Backups (`/api/v1/export/json`).
+
 ## Backup
 
 Alles persistente liegt in zwei Docker-Volumes:

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
 import type { CapturePreset } from "./CapturePage";
-import type { Furniture, Item, LocationTree, Slot, SlotType, Tag } from "../types";
+import type { Furniture, Item, ItemBrief, LocationTree, Slot, SlotType, Tag } from "../types";
 import { SLOT_TYPE_LABEL } from "../types";
 import QrLabelModal, { type QrKind } from "../QrLabel";
 
@@ -124,6 +124,8 @@ export default function PlacesPage({
         />
       )}
 
+      {top.kind === "root" && <LentList openItem={openItem} />}
+
       {top.kind === "root" && <TagsManager />}
 
       {qr && (
@@ -134,6 +136,46 @@ export default function PlacesPage({
 }
 
 // ---------- Tags ----------
+
+// Übersicht: was ist aktuell verliehen oder in Benutzung?
+function LentList({ openItem }: { openItem: (id: number) => void }) {
+  const [items, setItems] = useState<ItemBrief[] | null>(null);
+  useEffect(() => {
+    const load = () => api.lentItems().then(setItems).catch(() => setItems(null));
+    load();
+    const onVis = () => {
+      if (document.visibilityState === "visible") load();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
+  if (!items || items.length === 0) return null;
+  return (
+    <section className="mt-6">
+      <h3 className="mb-2 font-bold">⏳ Außer Haus ({items.length})</h3>
+      <ul className="space-y-2">
+        {items.map((it) => (
+          <li key={it.id}>
+            <button
+              onClick={() => openItem(it.id)}
+              className="w-full rounded-xl border border-amber-300 bg-amber-50 p-3 text-left active:bg-amber-100"
+            >
+              <p className="font-semibold text-amber-900">{it.name}</p>
+              <p className="text-sm text-amber-800">
+                {it.lent_to ? `verliehen an ${it.lent_to}` : "in Benutzung"}
+                {it.lent_where ? ` · 📍 ${it.lent_where}` : ""}
+                {it.lent_at ? ` · seit ${new Date(it.lent_at).toLocaleDateString("de-DE")}` : ""}
+              </p>
+              {it.path_str && (
+                <p className="truncate text-xs text-amber-600">gehört nach: {it.path_str}</p>
+              )}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 function TagsManager() {
   const [tags, setTags] = useState<Tag[] | null>(null);

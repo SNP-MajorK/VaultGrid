@@ -94,6 +94,21 @@ def list_all(
     return [_to_out(db, it) for it in rows]
 
 
+@router.get("/lent", response_model=list[schemas.ItemBrief])
+def lent_items(db: Session = Depends(get_db)):
+    """Alle Items, die aktuell verliehen oder in Benutzung sind (neueste zuerst)."""
+    from ._search_core import _PlaceIndex, _brief
+
+    stmt = (
+        select(models.Item)
+        .options(selectinload(models.Item.tags), selectinload(models.Item.images))
+        .where(models.Item.lent_at.is_not(None))
+        .order_by(models.Item.lent_at.desc())
+    )
+    index = _PlaceIndex(db)
+    return [_brief(i, index.item_path(i)) for i in db.scalars(stmt).all()]
+
+
 @router.get("/{item_id}", response_model=schemas.ItemOut)
 def get_one(item_id: int, db: Session = Depends(get_db)):
     return _to_out(db, _get(db, item_id))
@@ -104,10 +119,16 @@ def update(item_id: int, payload: schemas.ItemUpdate, db: Session = Depends(get_
     item = _get(db, item_id)
     data = payload.model_dump(exclude_unset=True)
     tags = data.pop("tags", None)
+    clear_lent = data.pop("clear_lent", False)
     if "location_id" in data or "slot_id" in data:
         _validate_place(db, data.get("location_id", item.location_id), data.get("slot_id", item.slot_id))
     for k, v in data.items():
         setattr(item, k, v)
+    if clear_lent:
+        item.lent_to = item.lent_where = item.lent_at = None
+    elif (item.lent_to or item.lent_where) and not item.lent_at:
+        # erstmals als verliehen/in-Benutzung markiert -> Startdatum setzen
+        item.lent_at = models.utcnow()
     if tags is not None:
         item.tags = _resolve_tags(db, tags)
     db.commit()

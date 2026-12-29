@@ -52,6 +52,9 @@ export interface Item {
   slot_id: number | null;
   created_at: string;
   updated_at: string;
+  lent_to: string | null;
+  lent_where: string | null;
+  lent_at: string | null;
   tags: string[];
   path: string[];
   path_str: string;
@@ -66,6 +69,9 @@ export interface ItemBrief {
   tags: string[];
   path_str: string;
   thumb_url: string | null;
+  lent_to: string | null;
+  lent_where: string | null;
+  lent_at: string | null;
 }
 
 export interface SearchResult {
