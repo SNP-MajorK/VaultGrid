@@ -436,7 +436,22 @@ function PlacePicker({
 function useTree(): LocationTree[] | null {
   const [tree, setTree] = useState<LocationTree[] | null>(null);
   useEffect(() => {
-    api.locationTree().then(setTree).catch(() => setTree([]));
+    let timer: number;
+    let alive = true;
+    const attempt = (): void => {
+      api
+        .locationTree()
+        .then((t) => alive && setTree(t))
+        .catch(() => {
+          // Backend beim ersten Öffnen nach Neustart evtl. noch nicht bereit.
+          if (alive) timer = window.setTimeout(attempt, 2000);
+        });
+    };
+    attempt();
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
   }, []);
   return tree;
 }

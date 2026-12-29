@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
 import type { CapturePreset } from "./CapturePage";
 import type { Furniture, Item, LocationTree, Slot, SlotType } from "../types";
@@ -758,10 +758,30 @@ function AddSlotForm({
 
 function useLocations(): [LocationTree[] | null, () => void] {
   const [tree, setTree] = useState<LocationTree[] | null>(null);
+  const timer = useRef<number | undefined>(undefined);
   const refresh = useCallback(() => {
-    api.locationTree().then(setTree).catch(() => setTree([]));
+    window.clearTimeout(timer.current);
+    const attempt = (): void => {
+      api
+        .locationTree()
+        .then(setTree)
+        .catch(() => {
+          // Nach Kaltstart (docker compose up) ist das Backend oft noch nicht
+          // bereit — nicht still lehr anzeigen, sondern automatisch weiter versuchen.
+          timer.current = window.setTimeout(attempt, 2000);
+        });
+    };
+    attempt();
   }, []);
-  useEffect(refresh, [refresh]);
+  useEffect(() => {
+    refresh();
+    const onVisible = () => document.visibilityState === "visible" && refresh();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearTimeout(timer.current);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [refresh]);
   return [tree, refresh];
 }
 
