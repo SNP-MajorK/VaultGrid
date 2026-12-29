@@ -3,6 +3,7 @@ import { api } from "../api";
 import type { CapturePreset } from "./CapturePage";
 import type { Furniture, Item, LocationTree, Slot, SlotType, Tag } from "../types";
 import { SLOT_TYPE_LABEL } from "../types";
+import QrLabelModal, { type QrKind } from "../QrLabel";
 
 type Crumb =
   | { kind: "root" }
@@ -13,16 +14,66 @@ type Crumb =
 export default function PlacesPage({
   openItem,
   openCaptureWith,
+  initialTarget,
 }: {
   openItem: (id: number) => void;
   openCaptureWith: (p: CapturePreset) => void;
+  /** Ziel aus QR-Deep-Link (#/f3, #/s7, #/l2) — wird aufgelöst, sobald der Baum da ist */
+  initialTarget?: { kind: "f" | "s" | "l"; id: number } | null;
 }) {
   const [stack, setStack] = useState<Crumb[]>([{ kind: "root" }]);
   const [tree, refreshTree] = useLocations();
+  const [qr, setQr] = useState<{ kind: QrKind; id: number; title: string; subtitle?: string } | null>(null);
   const top = stack[stack.length - 1];
 
   const push = (c: Crumb) => setStack((s) => [...s, c]);
   const goToDepth = (depth: number) => setStack((s) => s.slice(0, depth + 1));
+
+  const showQr = (kind: QrKind, id: number, title: string) =>
+    setQr({
+      kind,
+      id,
+      title,
+      subtitle: stack.slice(1).flatMap((c) => ("name" in c ? [c.name] : [])).join(" › ") || undefined,
+    });
+
+  // QR-Ziel auflösen: Namen + Breadcrumb-Pfad aus Baum/API ermitteln
+  const appliedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!initialTarget || tree == null) return;
+    const key = `${initialTarget.kind}${initialTarget.id}`;
+    if (appliedRef.current === key) return;
+    appliedRef.current = key;
+    let cancelled = false;
+    (async () => {
+      const { kind, id } = initialTarget;
+      const crumbs: Crumb[] = [];
+      const pushLocChain = (locId: number | null | undefined) => {
+        for (const n of locChain(tree, locId)) crumbs.push({ kind: "location", id: n.id, name: n.name });
+      };
+      try {
+        if (kind === "l") {
+          pushLocChain(id);
+        } else if (kind === "f") {
+          const f = await api.getFurniture(id);
+          pushLocChain(f.location_id);
+          crumbs.push({ kind: "furniture", id, name: f.name });
+        } else {
+          const s = await api.getSlot(id);
+          const f = await api.getFurniture(s.furniture_id);
+          pushLocChain(f.location_id);
+          crumbs.push({ kind: "furniture", id: f.id, name: f.name });
+          crumbs.push({ kind: "slot", id, name: s.name });
+        }
+      } catch {
+        /* Ziel existiert nicht mehr — wir bleiben einfach auf Haus-Ebene */
+      }
+      if (!cancelled && crumbs.length > 0) setStack([{ kind: "root" }, ...crumbs]);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [initialTarget, tree]);
 
   return (
     <div className="p-4">
@@ -49,6 +100,7 @@ export default function PlacesPage({
           onOpenLocation={(id, name) => push({ kind: "location", id, name })}
           onOpenFurniture={(id, name) => push({ kind: "furniture", id, name })}
           openItem={openItem}
+          showQr={showQr}
           onAddItem={() =>
             top.kind === "location"
               ? openCaptureWith({ location_id: top.id })
@@ -59,18 +111,24 @@ export default function PlacesPage({
         <FurnitureView
           furnitureId={top.id}
           onOpenSlot={(id, name) => push({ kind: "slot", id, name })}
+          showQr={showQr}
         />
       ) : (
         <SlotView
           slotId={top.id}
           onOpenSlot={(id, name) => push({ kind: "slot", id, name })}
           openItem={openItem}
+          showQr={showQr}
           onAddItem={() => openCaptureWith({ slot_id: top.id })}
           onDeleted={() => goToDepth(stack.length - 2)}
         />
       )}
 
       {top.kind === "root" && <TagsManager />}
+
+      {qr && (
+        <QrLabelModal target={{ kind: qr.kind, id: qr.id }} title={qr.title} subtitle={qr.subtitle} onClose={() => setQr(null)} />
+      )}
     </div>
   );
 }
@@ -217,6 +275,7 @@ function LocationView({
   onOpenFurniture,
   onAddItem,
   openItem,
+  showQr,
 }: {
   locationId: number | null;
   tree: LocationTree[] | null;
@@ -225,6 +284,7 @@ function LocationView({
   onOpenFurniture: (id: number, name: string) => void;
   onAddItem?: () => void;
   openItem: (id: number) => void;
+  showQr: (kind: QrKind, id: number, title: string) => void;
 }) {
   const [furniture, setFurniture] = useState<Furniture[]>([]);
   const [adding, setAdding] = useState(false);
@@ -384,7 +444,10 @@ function LocationView({
                   >
                     ✏️ Umbenennen
                   </button>
-                  <button onClick={() => removeLocation(c)} className="ml-auto text-red-600">
+                  <button onClick={() => showQr("l", c.id, c.name)} className="ml-auto" title="QR-Label">
+                    🏷️
+                  </button>
+                  <button onClick={() => removeLocation(c)} className="text-red-600">
                     🗑
                   </button>
                 </div>
@@ -456,7 +519,10 @@ function LocationView({
                       >
                         ✏️ Umbenennen
                       </button>
-                      <button onClick={() => removeFurniture(f)} className="ml-auto text-red-600">
+                      <button onClick={() => showQr("f", f.id, f.name)} className="ml-auto" title="QR-Label">
+                        🏷️
+                      </button>
+                      <button onClick={() => removeFurniture(f)} className="text-red-600">
                         🗑 Löschen
                       </button>
                     </div>
@@ -510,9 +576,11 @@ function DirectItems({ locationId, openItem }: { locationId: number; openItem: (
 function FurnitureView({
   furnitureId,
   onOpenSlot,
+  showQr,
 }: {
   furnitureId: number;
   onOpenSlot: (id: number, name: string) => void;
+  showQr: (kind: QrKind, id: number, title: string) => void;
 }) {
   const [furniture, setFurniture] = useState<Furniture | null>(null);
   const [slots, setSlots] = useState<Slot[]>([]);
@@ -538,6 +606,13 @@ function FurnitureView({
   return (
     <div>
       <p className="mb-3 text-sm text-slate-500">{furniture.notes || "Fächer antippen für Inhalt."}</p>
+
+      <button
+        onClick={() => showQr("f", furniture.id, furniture.name)}
+        className="mb-3 text-sm text-vault-700"
+      >
+        🏷️ QR-Label für dieses Möbel
+      </button>
 
       <SectionTitle>
         Fächer
@@ -624,12 +699,14 @@ function SlotView({
   openItem,
   onAddItem,
   onDeleted,
+  showQr,
 }: {
   slotId: number;
   onOpenSlot: (id: number, name: string) => void;
   openItem: (id: number) => void;
   onAddItem: () => void;
   onDeleted: () => void;
+  showQr: (kind: QrKind, id: number, title: string) => void;
 }) {
   const [children, setChildren] = useState<Slot[]>([]);
   const [items, setItems] = useState<Item[]>([]);
@@ -712,7 +789,10 @@ function SlotView({
                 >
                   ✏️ Umbenennen
                 </button>
-                <button onClick={remove} className="ml-auto text-red-600">
+                <button onClick={() => showQr("s", slotId, slot.name)} className="ml-auto" title="QR-Label">
+                  🏷️
+                </button>
+                <button onClick={remove} className="text-red-600">
                   🗑 Fach löschen
                 </button>
               </div>
@@ -889,6 +969,18 @@ function AddSlotForm({
 }
 
 // ---------- Kleinigkeiten ----------
+
+// Pfad von der Baum-Wurzel bis zu einem Ort (inkl. dieses Ortes); [] wenn nicht gefunden.
+function locChain(tree: LocationTree[], id: number | null | undefined, acc: LocationTree[] = []): LocationTree[] {
+  if (id == null) return [];
+  for (const n of tree) {
+    const path = [...acc, n];
+    if (n.id === id) return path;
+    const deeper = locChain(n.children ?? [], id, path);
+    if (deeper.length > 0) return deeper;
+  }
+  return [];
+}
 
 function useLocations(): [LocationTree[] | null, () => void] {
   const [tree, setTree] = useState<LocationTree[] | null>(null);

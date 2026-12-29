@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../api";
 import type { Item, ItemImage } from "../types";
+import QrLabelModal from "../QrLabel";
 
 export default function ItemPage({
   itemId,
@@ -16,6 +17,7 @@ export default function ItemPage({
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [bigImage, setBigImage] = useState<ItemImage | null>(null);
+  const [showQr, setShowQr] = useState(false);
 
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
@@ -138,6 +140,13 @@ export default function ItemPage({
               ✏️ Bearbeiten
             </button>
             <button
+              onClick={() => setShowQr(true)}
+              className="rounded-xl border border-vault-700 px-4 py-3 font-semibold text-vault-700"
+              title="QR-Label für dieses Item"
+            >
+              🏷️
+            </button>
+            <button
               onClick={remove}
               className="rounded-xl border border-red-300 px-4 py-3 font-semibold text-red-600"
             >
@@ -184,6 +193,15 @@ export default function ItemPage({
             </button>
           </div>
         </div>
+      )}
+
+      {showQr && (
+        <QrLabelModal
+          target={{ kind: "i", id: item.id }}
+          title={item.name}
+          subtitle={item.path_str || undefined}
+          onClose={() => setShowQr(false)}
+        />
       )}
     </div>
   );

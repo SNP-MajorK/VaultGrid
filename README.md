@@ -52,6 +52,19 @@ VaultGrid/
 - `GET /api/v1/export/json` — Vollexport (Orte, Möbel, Slots, Items inkl. Pfade, Tags, Bilder-Metadaten).
 - Löschschutz: Orte/Möbel/Fächer mit Items darin lassen sich nicht löschen (HTTP 409).
 
+## 🏷️ QR-Labels & Scannen
+
+In **Einstellungen** (⚙️) zeigt bei jedem Ort, Möbel und Fach ein 🏷️-Button ein druckbares
+QR-Label (auch in Möbel-/Fach-Ansicht und auf jeder Item-Seite). „🖨️ Drucken" druckt nur das
+Label — ausschneiden, auf Schrank/Karton/Schublade kleben.
+
+Der QR enthält einen Deep-Link (`http://<server>:9080/#/f3`): Handy-Kamera draufhalten →
+die App öffnet sich direkt an dieser Stelle. Alternativ der **📷-Button auf der Suchseite**:
+Foto vom QR machen → die App springt zum Ziel (anderer Text im QR wird als Suchbegriff genutzt).
+
+*Hinweis:* Labels immer vom Server ausdrucken, über den sie später auch geöffnet werden
+(gleiche Adresse, z. B. `http://raspberrypi:9080`), sonst verweist der QR ins Leere.
+
 ## Backup
 
 Alles persistente liegt in zwei Docker-Volumes:

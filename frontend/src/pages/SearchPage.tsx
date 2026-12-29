@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import jsQR from "jsqr";
 import { api } from "../api";
 import type { ItemBrief, Tag } from "../types";
 
@@ -9,6 +10,53 @@ export default function SearchPage({ openItem }: { openItem: (id: number) => voi
   const [results, setResults] = useState<ItemBrief[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  // QR-Scanner: Foto aufnehmen (getUserMedia geht auf HTTP-LAN nicht -> file/capture)
+  const decodeQr = async (file: File) => {
+    setScanning(true);
+    setError(null);
+    try {
+      const url = URL.createObjectURL(file);
+      try {
+        const img = await new Promise<HTMLImageElement>((res, rej) => {
+          const i = new Image();
+          i.onload = () => res(i);
+          i.onerror = () => rej(new Error("read"));
+          i.src = url;
+        });
+        const scale = Math.min(1, 1000 / Math.max(img.naturalWidth, img.naturalHeight));
+        const w = Math.max(1, Math.round(img.naturalWidth * scale));
+        const h = Math.max(1, Math.round(img.naturalHeight * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) throw new Error("canvas");
+        ctx.drawImage(img, 0, 0, w, h);
+        const data = ctx.getImageData(0, 0, w, h);
+        const code = jsQR(data.data, w, h, { inversionAttempts: "attemptBoth" });
+        if (!code?.data) {
+          setError("Kein QR-Code erkannt — bitte frontal und bei gutem Licht erneut fotografieren.");
+          return;
+        }
+        const m = /#\/(i|f|s|l)(\d+)/.exec(code.data);
+        if (m) {
+          window.location.hash = `#/${m[1]}${m[2]}`;
+        } else {
+          setActiveTag(null);
+          setQuery(code.data);
+        }
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    } catch {
+      setError("Foto konnte nicht gelesen werden.");
+    } finally {
+      setScanning(false);
+    }
+  };
 
   useEffect(() => {
     api.tags().then(setTags).catch(() => setTags([]));
@@ -33,14 +81,36 @@ export default function SearchPage({ openItem }: { openItem: (id: number) => voi
 
   return (
     <div className="p-4">
-      <div className="relative">
+      <div className="flex gap-2">
+        <div className="relative flex-1">
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Suchen: Lego, Schublade 3, Weihnachten …"
+            autoFocus
+            className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3.5 text-base shadow-sm outline-none focus:border-vault-700"
+          />
+        </div>
+        <button
+          onClick={() => fileRef.current?.click()}
+          disabled={scanning}
+          title="QR-Code scannen"
+          className="rounded-xl border border-slate-300 bg-white px-4 text-2xl shadow-sm active:bg-slate-50 disabled:opacity-50"
+        >
+          {scanning ? "…" : "📷"}
+        </button>
         <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Suchen: Lego, Schublade 3, Weihnachten …"
-          autoFocus
-          className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3.5 text-base shadow-sm outline-none focus:border-vault-700"
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void decodeQr(f);
+            e.target.value = "";
+          }}
         />
       </div>
 
