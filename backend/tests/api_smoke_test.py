@@ -204,5 +204,28 @@ r = c.get(f"{V1}/items/lent")
 check("verliehen-liste nach zurueck leer", not any(x["id"] == lend_id for x in r.json()), r.text)
 c.delete(f"{V1}/items/{lend_id}")
 
+# --- 20. Lagerorte nach Objekten durchsuchen ---
+r = c.post(f"{V1}/locations", json={"name": "OrtSuche-Boden"})
+os_loc = r.json()["id"]
+r = c.post(f"{V1}/furniture", json={"location_id": os_loc, "name": "Truhe OrtSuche"})
+os_fur = r.json()["id"]
+r = c.post(f"{V1}/slots", json={"furniture_id": os_fur, "name": "Boden OrtSuche"})
+os_slot = r.json()["id"]
+c.post(f"{V1}/items", json={"name": "Kuscheltier A", "location_id": os_loc, "slot_id": os_slot})
+c.post(f"{V1}/items", json={"name": "Kuscheltier B", "location_id": os_loc, "slot_id": os_slot})
+c.post(f"{V1}/items", json={"name": "Kuscheltier C", "location_id": os_loc})
+r = c.get(f"{V1}/search/places", params={"q": "Kuscheltier"})
+res = r.json()["results"]
+slot_hit = next((x for x in res if x["kind"] == "s" and x["id"] == os_slot), None)
+check("orte-suche findet fach mit inhalt", slot_hit is not None and slot_hit["item_count"] == 2 and slot_hit["name"] == "Boden OrtSuche", str(res))
+check("orte-suche pfad vollständig", slot_hit is not None and "OrtSuche-Boden" in slot_hit["path_str"] and "Truhe OrtSuche" in slot_hit["path_str"], str(slot_hit))
+loc_hit = next((x for x in res if x["kind"] == "l" and x["id"] == os_loc), None)
+check("orte-suche gruppe ort (direkt gelagert)", loc_hit is not None and loc_hit["item_count"] == 1, str(res))
+check("orte-suche Beispielnamen", slot_hit is not None and any("Kuscheltier" in n for n in slot_hit["names"]), str(slot_hit))
+check("orte-suche sortiert nach menge", [x["item_count"] for x in res] == sorted([x["item_count"] for x in res], reverse=True), str(res))
+r = c.get(f"{V1}/search/places", params={"q": ""})
+check("orte-suche leer liefert leer", r.status_code == 200 and r.json()["results"] == [], r.text)
+c.delete(f"{V1}/locations/{os_loc}")
+
 print(f"\n{ok} PASS / {fail} FAIL")
 sys.exit(1 if fail else 0)

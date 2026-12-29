@@ -5,6 +5,7 @@ import type {
   ItemImage,
   Location,
   LocationTree,
+  SearchPlacesResult,
   SearchResult,
   Slot,
   Tag,
@@ -103,6 +104,10 @@ export const api = {
   search: (q: string, tag?: string) =>
     request<SearchResult>(
       `/search?q=${encodeURIComponent(q)}${tag ? `&tag=${encodeURIComponent(tag)}` : ""}`
+    ),
+  searchPlaces: (q: string, tag?: string) =>
+    request<SearchPlacesResult>(
+      `/search/places?q=${encodeURIComponent(q)}${tag ? `&tag=${encodeURIComponent(tag)}` : ""}`
     ),
 
   // Bilder

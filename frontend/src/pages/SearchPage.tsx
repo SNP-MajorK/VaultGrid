@@ -1,13 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import jsQR from "jsqr";
 import { api } from "../api";
-import type { ItemBrief, Tag } from "../types";
+import type { ItemBrief, PlaceHit, Tag } from "../types";
 
-export default function SearchPage({ openItem }: { openItem: (id: number) => void }) {
+const KIND_ICON: Record<PlaceHit["kind"], string> = { l: "🏠", f: "🗄️", s: "📦" };
+
+export default function SearchPage({
+  openItem,
+  openPlaces,
+}: {
+  openItem: (id: number) => void;
+  openPlaces: (kind: PlaceHit["kind"], id: number) => void;
+}) {
   const [query, setQuery] = useState("");
   const [tags, setTags] = useState<Tag[]>([]);
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [results, setResults] = useState<ItemBrief[] | null>(null);
+  const [placeHits, setPlaceHits] = useState<PlaceHit[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [scanning, setScanning] = useState(false);
@@ -65,14 +74,20 @@ export default function SearchPage({ openItem }: { openItem: (id: number) => voi
   useEffect(() => {
     if (query.trim() === "" && !activeTag) {
       setResults(null);
+      setPlaceHits(null);
       return;
     }
     setLoading(true);
     setError(null);
     const handle = setTimeout(() => {
-      api
-        .search(query.trim(), activeTag ?? undefined)
-        .then((r) => setResults(r.results))
+      Promise.all([
+        api.search(query.trim(), activeTag ?? undefined),
+        api.searchPlaces(query.trim(), activeTag ?? undefined),
+      ])
+        .then(([items, places]) => {
+          setResults(items.results);
+          setPlaceHits(places.results);
+        })
         .catch((e) => setError(String(e.message ?? e)))
         .finally(() => setLoading(false));
     }, 250);
@@ -137,6 +152,45 @@ export default function SearchPage({ openItem }: { openItem: (id: number) => voi
 
       {results && (
         <>
+          {placeHits && placeHits.length > 0 && (
+            <>
+              <p className="mt-4 text-sm font-medium text-slate-600 dark:text-slate-300">
+                📍 Lagerorte mit passenden Objekten
+              </p>
+              <ul className="mt-2 space-y-2">
+                {placeHits.map((h) => (
+                  <li key={`${h.kind}${h.id}`}>
+                    <button
+                      onClick={() => openPlaces(h.kind, h.id)}
+                      className="flex w-full items-center gap-3 rounded-xl border border-vault-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-left shadow-sm active:bg-slate-50"
+                    >
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-vault-50 dark:bg-sky-500/10 text-xl">
+                        {KIND_ICON[h.kind]}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-semibold">
+                          {h.name}
+                          <span className="ml-2 text-xs font-normal text-slate-500 dark:text-slate-400">
+                            {h.item_count} {h.item_count === 1 ? "Objekt" : "Objekte"}
+                          </span>
+                        </p>
+                        {h.path_str !== h.name && (
+                          <p className="truncate text-sm text-vault-700 dark:text-sky-300">{h.path_str}</p>
+                        )}
+                        {h.names.length > 0 && (
+                          <p className="truncate text-xs text-slate-400 dark:text-slate-500">
+                            {h.names.join(" · ")}
+                            {h.item_count > h.names.length ? ` · +${h.item_count - h.names.length}` : ""}
+                          </p>
+                        )}
+                      </div>
+                      <span className="shrink-0 text-slate-300 dark:text-slate-600">›</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
             {results.length} Treffer{query ? ` für „${query}“` : ""}
           </p>

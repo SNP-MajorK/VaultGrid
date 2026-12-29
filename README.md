@@ -93,6 +93,10 @@ Der LabelWriter 450 druckt max. 56 mm quer zum Druckkopf; alle angebotenen Forma
 - Beide Modi durchgängig getestet: Suchergebnisse, Ort-Bäume, Gegenstandsseite (inkl. Verleih-Banner), Formulare, QR-Labels.
 - UI-Schliff: Farbverlauf-Header, Bottom-Navigation als Pillen mit sicherem Abstand für Notch-Geräte, Fokus-Ringe in allen Eingabefeldern, abgerundete Karten. QR-Labels werden beim **Drucken** immer auf hellem Grund gedruckt (unabhängig vom Modus).
 
+## 📍 Lagerorte nach Objekten durchsuchen
+
+Die Suche hat zusätzlich den Abschnitt **„📍 Lagerorte mit passenden Objekten“**: Er findet die Fächer, Möbel und Orte, in denen Gegenstände liegen, deren Name/Code/Notizen/Tag zum Suchwort passen — inklusive Anzahl und Beispiel-Namen. Ein Tipp auf ein Ergebnis öffnet direkt den betreffenden Knoten im Einstellungs-Baum. API: `GET /api/v1/search/places?q=…&tag=…`.
+
 ## Backup
 
 Alles persistente liegt in zwei Docker-Volumes:

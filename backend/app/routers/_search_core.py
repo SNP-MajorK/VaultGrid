@@ -147,3 +147,69 @@ def search_items(db: Session, q: str, tag: str | None = None, limit: int = 50) -
         if len(briefs) >= limit:
             break
     return briefs
+
+
+def search_places(db: Session, q: str, tag: str | None = None, limit: int = 50) -> list[schemas.PlaceHit]:
+    """Lagerorte nach ihrem Inhalt: welche Orte/Möbel/ Fächer enthalten
+    Gegenstände, die q (Name/Code/Notizen/Tags) oder dem Tag matchen?
+
+    Gruppiert wird ins tiefste Lagerfach: Fach > Möbel > Ort.
+    """
+    q = (q or "").strip().lower()
+    if not q:
+        return []
+    like = f"%{q}%"
+    stmt = select(models.Item).options(selectinload(models.Item.tags))
+    if tag:
+        stmt = stmt.join(models.item_tags).join(models.Tag).where(
+            models.Tag.name == tag.strip().lower()
+        )
+    stmt = stmt.where(
+        or_(
+            models.Item.name.ilike(like),
+            models.Item.code.ilike(like),
+            models.Item.notes.ilike(like),
+            models.Item.tags.any(models.Tag.name.ilike(like)),
+        )
+    ).limit(1000)
+
+    index = _PlaceIndex(db)
+    groups: dict[tuple[str, int], dict] = {}
+    for it in db.scalars(stmt).all():
+        if it.slot_id and it.slot_id in index.slots:
+            key = ("s", it.slot_id)
+        else:
+            key = ("l", it.location_id)
+        g = groups.setdefault(key, {"names": [], "count": 0})
+        g["count"] += 1
+        if len(g["names"]) < 3:
+            g["names"].append(it.name)
+
+    out: list[schemas.PlaceHit] = []
+    for (kind, pid), g in groups.items():
+        if kind == "s":
+            name = index.slots[pid].name
+            path = index.slot_path(pid)
+        elif kind == "f":
+            f = index.furniture[pid]
+            name = f.name
+            loc_path = index.loc_path(f.location_id)
+            path = f"{loc_path} > {f.name}" if loc_path else f.name
+        else:
+            loc = index.locations.get(pid)
+            if not loc:
+                continue
+            name = loc.name
+            path = index.loc_path(pid)
+        out.append(
+            schemas.PlaceHit(
+                kind=kind,
+                id=pid,
+                name=name,
+                path_str=path,
+                item_count=g["count"],
+                names=g["names"],
+            )
+        )
+    out.sort(key=lambda h: (-h.item_count, h.path_str))
+    return out[:limit]

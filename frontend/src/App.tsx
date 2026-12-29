@@ -33,6 +33,11 @@ export default function App() {
   const { dark, toggle } = useTheme();
 
   const openItem = (id: number) => setItemId(id);
+  const openPlaces = useCallback((kind: "f" | "s" | "l", id: number) => {
+    setItemId(null);
+    setPlacesTarget({ kind, id });
+    setTab("places");
+  }, []);
   const openCaptureWith = (p: CapturePreset) => {
     setPreset(p);
     setItemId(null);
@@ -92,7 +97,7 @@ export default function App() {
             onChanged={() => setPlacesTick((t) => t + 1)}
           />
         ) : tab === "search" ? (
-          <SearchPage openItem={openItem} />
+          <SearchPage openItem={openItem} openPlaces={openPlaces} />
         ) : tab === "capture" ? (
           <CapturePage
             preset={preset}

@@ -231,3 +231,18 @@ class SearchResult(BaseModel):
     query: str
     count: int
     results: list[ItemBrief]
+
+
+class PlaceHit(BaseModel):
+    kind: str  # "s" (Fach), "f" (Möbel), "l" (Ort)
+    id: int
+    name: str
+    path_str: str
+    item_count: int
+    names: list[str] = []
+
+
+class SearchPlacesResult(BaseModel):
+    query: str
+    count: int
+    results: list[PlaceHit]

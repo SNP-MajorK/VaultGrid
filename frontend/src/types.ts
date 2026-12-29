@@ -80,6 +80,36 @@ export interface SearchResult {
   results: ItemBrief[];
 }
 
+export interface PlaceHit {
+  kind: "s" | "f" | "l";
+  id: number;
+  name: string;
+  path_str: string;
+  item_count: number;
+  names: string[];
+}
+
+export interface SearchPlacesResult {
+  query: string;
+  count: number;
+  results: PlaceHit[];
+}
+
+export interface PlaceHit {
+  kind: "s" | "f" | "l";
+  id: number;
+  name: string;
+  path_str: string;
+  item_count: number;
+  names: string[];
+}
+
+export interface SearchPlacesResult {
+  query: string;
+  count: number;
+  results: PlaceHit[];
+}
+
 export interface Tag {
   id: number;
   name: string;

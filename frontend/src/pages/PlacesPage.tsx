@@ -43,7 +43,6 @@ export default function PlacesPage({
     if (!initialTarget || tree == null) return;
     const key = `${initialTarget.kind}${initialTarget.id}`;
     if (appliedRef.current === key) return;
-    appliedRef.current = key;
     let cancelled = false;
     (async () => {
       const { kind, id } = initialTarget;
@@ -67,8 +66,12 @@ export default function PlacesPage({
         }
       } catch {
         /* Ziel existiert nicht mehr — wir bleiben einfach auf Haus-Ebene */
+        appliedRef.current = key;
+        return;
       }
-      if (!cancelled && crumbs.length > 0) setStack([{ kind: "root" }, ...crumbs]);
+      if (cancelled) return; // Cleanup hat verworfen: beim nächsten Lauf erneut versuchen
+      appliedRef.current = key;
+      if (crumbs.length > 0) setStack([{ kind: "root" }, ...crumbs]);
     })();
     return () => {
       cancelled = true;
