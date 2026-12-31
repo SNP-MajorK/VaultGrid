@@ -101,6 +101,16 @@ Die Suche hat zusätzlich den Abschnitt **„📍 Lagerorte mit passenden Objekt
 
 Im Gegenstand unter **Bearbeiten → 📍 Lagerort** lässt sich der Aufbewahrungsort jederzeit ändern: erst Ort/Raum, dann Möbel und Fach wählen. Wer ein Gegenstand nur am Raum (nicht im Fach) lagern will, lässt Möbel/Fach auf „— direkt am Ort —“ bzw. „— kein Fach —“. Der übergeordnete Ort wird automatisch zum gewählten Fach synchronisiert.
 
+## ⚡ Performance
+
+Die App ist auf schlanke Ladezeiten auf dem Pi ausgelegt:
+
+- **Kleines Grund-Bundle (~200 kB):** Die schweren Bibliotheken `jsqr` (QR-Scannen) und `qrcode` (Label-Dialog) werden per dynamischem Import nur geladen, wenn sie wirklich gebraucht werden.
+- **API-Cache (4 s):** wiederholte `GET`s innerhalb weniger Sekunden (Tab-Wechsel, Zurück-Navigieren) kommen aus dem In-Memory-Cache statt neue Runden zum Backend zu drehen; jeder Schreibvorgang invalidiert den Cache.
+- **Abbrechbare Suche:** alte, noch laufende Suchanfragen werden beim nächsten Tastendruck abgebrochen (`AbortController`), damit verspätete Antworten alte Ergebnisse nicht mehr überschreiben.
+- **Browser-Caching:** Vite-Assets (`/assets/*`, dateinamen-gehasht) werden 1 Jahr lang als `immutable` gecacht, `index.html` nicht; hochgeladene Bilder/Thumbnails bekommen einen 7-Tage-`Cache-Control`-Header.
+- **nginx komprimiert jetzt auch JS:** das Bundle war bisher unkomprimiert, weil nginx `.js` auf `text/javascript` mappt (ab 1.21) — der gzip-Eintrag fehlte.
+
 ## Backup
 
 Alles persistente liegt in zwei Docker-Volumes:
