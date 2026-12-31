@@ -76,6 +76,7 @@ export default function SearchPage({
     if (query.trim() === "" && !activeTag) {
       setResults(null);
       setPlaceHits(null);
+      setLoading(false); // sonst haengt der "Suche …"-Spinner, wenn die Suche waehrend des Ladens geleert wird
       return;
     }
     setLoading(true);

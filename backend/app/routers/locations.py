@@ -91,10 +91,34 @@ def update(location_id: int, payload: schemas.LocationUpdate, db: Session = Depe
 @router.delete("/{location_id}", status_code=204)
 def delete(location_id: int, db: Session = Depends(get_db)):
     loc = _get(db, location_id)
+    # Schutz muss den GESAMTEN Teilbaum abdecken (Ort + Unterorte + deren
+    # Moebel/Faecher): sonst verschwinden per Cascade Moebel und Faecher
+    # und die Items darin werden obdachlos (slot/location -> NULL).
+    all_locs = db.scalars(select(models.Location)).all()
+    subtree = {location_id}
+    changed = True
+    while changed:
+        changed = False
+        for l in all_locs:
+            if l.parent_id in subtree and l.id not in subtree:
+                subtree.add(l.id)
+                changed = True
     used = db.scalar(
-        select(func.count(models.Item.id)).where(models.Item.location_id == location_id)
+        select(func.count(models.Item.id)).where(models.Item.location_id.in_(subtree))
     )
+    if not used:
+        # Zusaetzlich absichern: Items in Faechern, deren location_id
+        # (Altbestand) NULL sein koennte — direkt ueber die Fächer zaehlen.
+        slot_ids = db.scalars(
+            select(models.Slot.id)
+            .join(models.Furniture, models.Slot.furniture_id == models.Furniture.id)
+            .where(models.Furniture.location_id.in_(subtree))
+        ).all()
+        if slot_ids:
+            used = db.scalar(
+                select(func.count(models.Item.id)).where(models.Item.slot_id.in_(slot_ids))
+            )
     if used:
-        raise HTTPException(409, f"Ort enthält noch {used} Item(s) direkt im Raum — bitte zuerst umräumen oder löschen.")
+        raise HTTPException(409, f"Ort (oder Unterorte) enthält noch {used} Item(s) — bitte zuerst umräumen oder löschen.")
     db.delete(loc)
     db.commit()

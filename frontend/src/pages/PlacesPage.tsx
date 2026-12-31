@@ -602,7 +602,12 @@ function LocationView({
 function DirectItems({ locationId, openItem }: { locationId: number; openItem: (id: number) => void }) {
   const [items, setItems] = useState<Item[]>([]);
   useEffect(() => {
-    api.items({ location_id: locationId }).then(setItems).catch(() => setItems([]));
+    // Nur Items, die DIREKT am Ort liegen — nicht die in Moebeln/Faechern
+    // darunter (die haben ihre eigene Ansichter); location_id ist bei
+    // allen Items auf den Ort synchron gesetzt.
+    api.items({ location_id: locationId })
+      .then((all) => setItems(all.filter((it) => it.slot_id == null)))
+      .catch(() => setItems([]));
   }, [locationId]);
   if (items.length === 0) return <p className="text-sm text-slate-400 dark:text-slate-500">Keine Items direkt im Raum.</p>;
   return (

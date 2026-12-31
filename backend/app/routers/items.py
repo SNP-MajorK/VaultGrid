@@ -60,12 +60,24 @@ def create(payload: schemas.ItemCreate, db: Session = Depends(get_db)):
     _validate_place(db, payload.location_id, payload.slot_id)
     if not payload.location_id and not payload.slot_id:
         raise HTTPException(400, "Item braucht einen Ort: slot_id oder location_id")
+    location_id = payload.location_id
+    if payload.slot_id:
+        # Ort immer synchron zum Fach — wie bei update(); sonst waere
+        # location_id NULL und der Loeschschutz/ die Raumansicht wuerden
+        # das Item nicht sehen.
+        slot = db.get(models.Slot, payload.slot_id)
+        furn = db.get(models.Furniture, slot.furniture_id) if slot and slot.furniture_id else None
+        if furn is None:
+            raise HTTPException(400, "Slot hängt an keinem Möbel")
+        if location_id and location_id != furn.location_id:
+            raise HTTPException(400, "Das Fach liegt in einem anderen Ort")
+        location_id = furn.location_id
     item = models.Item(
         name=payload.name.strip(),
         code=(payload.code or None),
         quantity=payload.quantity,
-        notes=payload.notes,
-        location_id=payload.location_id,
+        notes=(payload.notes or None),
+        location_id=location_id,
         slot_id=payload.slot_id,
     )
     item.tags = _resolve_tags(db, payload.tags)

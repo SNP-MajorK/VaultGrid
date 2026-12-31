@@ -260,5 +260,30 @@ check("suche/all leerer Query: neueste Items, keine Orte", empty.status_code == 
 tagged = c.get(f"{V1}/search/all", params={"q": "Kuschel", "tag": "gibt-es-nicht"}).json()
 check("suche/all Tag-Filter greift", tagged["items"]["results"] == [] and tagged["places"]["results"] == [], str(tagged))
 
+# --- 23. Ort-Sync beim Anlegen + Teilbaum-Loeschschutz ---
+sg_loc = c.post(f"{V1}/locations", json={"name": "SyncOrt"}).json()["id"]
+sg_fur = c.post(f"{V1}/furniture", json={"location_id": sg_loc, "name": "SyncRegal"}).json()["id"]
+sg_slot = c.post(f"{V1}/slots", json={"furniture_id": sg_fur, "name": "SyncFach"}).json()["id"]
+it_sync = c.post(f"{V1}/items", json={"name": "SyncItem", "slot_id": sg_slot, "quantity": 1, "tags": []}).json()
+check("create: location_id wird zum Fach synchron gesetzt", it_sync.get("location_id") == sg_loc, str(it_sync))
+other_loc = c.post(f"{V1}/locations", json={"name": "SyncOrt2"}).json()["id"]
+bad = c.post(f"{V1}/items", json={"name": "Mismatch", "slot_id": sg_slot, "location_id": other_loc, "quantity": 1, "tags": []})
+check("create: widerspruechlicher Ort wird abgelehnt", bad.status_code == 400, str(bad.status_code))
+# Teilbaum: SyncOrt > SyncOrt-Kind > Mebel > Fach > Item (aus 23 oben)
+sg_child = c.post(f"{V1}/locations", json={"name": "SyncOrt-Kind", "parent_id": sg_loc}).json()["id"]
+sg_fur2 = c.post(f"{V1}/furniture", json={"location_id": sg_child, "name": "KindRegal"}).json()["id"]
+sg_slot2 = c.post(f"{V1}/slots", json={"furniture_id": sg_fur2, "name": "KindFach"}).json()["id"]
+kind_item = c.post(f"{V1}/items", json={"name": "KindItem", "slot_id": sg_slot2, "quantity": 1, "tags": []}).json()
+del_parent = c.delete(f"{V1}/locations/{sg_loc}")
+check("loeschschutz: Oberort mit Items im Teilbaum wird abgelehnt", del_parent.status_code == 409, str(del_parent.status_code))
+# Erst Items raus, dann leeren Unterort und leeren Oberort loeschen muss gehen
+c.delete(f"{V1}/items/{it_sync['id']}")
+c.delete(f"{V1}/items/{kind_item['id']}")
+c.delete(f"{V1}/locations/{sg_child}")
+empty_parent = c.delete(f"{V1}/locations/{sg_loc}")
+check("loeschschutz: leerer Oberort laesst sich loeschen", empty_parent.status_code == 204, str(empty_parent.status_code))
+c.delete(f"{V1}/furniture/{sg_fur}")
+c.delete(f"{V1}/locations/{other_loc}")
+
 print(f"\n{ok} PASS / {fail} FAIL")
 sys.exit(1 if fail else 0)

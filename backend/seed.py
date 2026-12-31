@@ -81,6 +81,7 @@ def seed(force: bool = False) -> None:
                 quantity=1,
                 notes=" Millennium Falcon — Anleitung in der hinteren Lasche",
                 slot=schublade3,
+                location=kinderzimmer,  # location_id immer synchron zum Fach
                 tags=[tag_lego],
             ),
             Item(
@@ -88,6 +89,7 @@ def seed(force: bool = False) -> None:
                 quantity=1,
                 notes="Kerzenhalter, Kugeln, Lichterkette",
                 slot=deko,
+                location=keller,  # location_id immer synchron zum Fach
                 tags=[tag_weihnachten],
             ),
             Item(

@@ -19,10 +19,17 @@ const BASE = "/api/v1";
 // Runden zum Pi zu drehen. Jeder Schreibvorgang invalidiert alles.
 const _cache = new Map<string, { at: number; data: unknown }>();
 const CACHE_TTL_MS = 4000;
+// Laeuft bei jedem Write: GETs, die schon liefen und NACH dem Write
+// antworten, duerfen ihren (dann veralteten) Response nicht mehr cachen.
+let _gen = 0;
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const method = options?.method ?? "GET";
-  if (method !== "GET") _cache.clear();
+  const gen = _gen;
+  if (method !== "GET") {
+    _cache.clear();
+    _gen++;
+  }
   const key = `${method} ${path}`;
   if (method === "GET") {
     const hit = _cache.get(key);
@@ -42,7 +49,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   }
   if (res.status === 204) return undefined as T;
   const data = (await res.json()) as T;
-  if (method === "GET") _cache.set(key, { at: Date.now(), data });
+  if (method === "GET" && gen === _gen) _cache.set(key, { at: Date.now(), data });
   return data;
 }
 
