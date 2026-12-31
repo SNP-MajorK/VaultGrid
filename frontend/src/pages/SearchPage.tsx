@@ -85,13 +85,11 @@ export default function SearchPage({
     // neue überschreiben.
     const ac = new AbortController();
     const handle = setTimeout(() => {
-      Promise.all([
-        api.search(query.trim(), activeTag ?? undefined, ac.signal),
-        api.searchPlaces(query.trim(), activeTag ?? undefined, ac.signal),
-      ])
-        .then(([items, places]) => {
-          setResults(items.results);
-          setPlaceHits(places.results);
+      // Ein Request statt zweier: Items + Lagerorte kommen gebündelt
+      api.searchAll(query.trim(), activeTag ?? undefined, ac.signal)
+        .then((all) => {
+          setResults(all.items.results);
+          setPlaceHits(all.places.results);
         })
         .catch((e) => {
           if (!ac.signal.aborted) setError(String(e.message ?? e));

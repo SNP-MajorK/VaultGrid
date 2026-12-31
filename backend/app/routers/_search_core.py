@@ -111,7 +111,13 @@ def _brief(item: models.Item, path_str: str) -> schemas.ItemBrief:
     return out
 
 
-def search_items(db: Session, q: str, tag: str | None = None, limit: int = 50) -> list[schemas.ItemBrief]:
+def search_items(
+    db: Session,
+    q: str,
+    tag: str | None = None,
+    limit: int = 50,
+    index: "_PlaceIndex | None" = None,
+) -> list[schemas.ItemBrief]:
     q = (q or "").strip().lower()
     stmt = select(models.Item).options(
         selectinload(models.Item.tags), selectinload(models.Item.images)
@@ -121,7 +127,8 @@ def search_items(db: Session, q: str, tag: str | None = None, limit: int = 50) -
             models.Tag.name == tag.strip().lower()
         )
 
-    index = _PlaceIndex(db)
+    if index is None:
+        index = _PlaceIndex(db)
 
     if q:
         like = f"%{q}%"
@@ -149,7 +156,13 @@ def search_items(db: Session, q: str, tag: str | None = None, limit: int = 50) -
     return briefs
 
 
-def search_places(db: Session, q: str, tag: str | None = None, limit: int = 50) -> list[schemas.PlaceHit]:
+def search_places(
+    db: Session,
+    q: str,
+    tag: str | None = None,
+    limit: int = 50,
+    index: "_PlaceIndex | None" = None,
+) -> list[schemas.PlaceHit]:
     """Lagerorte nach ihrem Inhalt: welche Orte/Möbel/ Fächer enthalten
     Gegenstände, die q (Name/Code/Notizen/Tags) oder dem Tag matchen?
 
@@ -173,7 +186,8 @@ def search_places(db: Session, q: str, tag: str | None = None, limit: int = 50) 
         )
     ).limit(1000)
 
-    index = _PlaceIndex(db)
+    if index is None:
+        index = _PlaceIndex(db)
     groups: dict[tuple[str, int], dict] = {}
     for it in db.scalars(stmt).all():
         if it.slot_id and it.slot_id in index.slots:

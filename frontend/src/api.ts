@@ -7,6 +7,7 @@ import type {
   LocationTree,
   SearchPlacesResult,
   SearchResult,
+  SearchAllResult,
   Slot,
   Tag,
 } from "./types";
@@ -124,6 +125,13 @@ export const api = {
   searchPlaces: (q: string, tag?: string, signal?: AbortSignal) =>
     request<SearchPlacesResult>(
       `/search/places?q=${encodeURIComponent(q)}${tag ? `&tag=${encodeURIComponent(tag)}` : ""}`,
+      signal ? { signal } : undefined
+    ),
+  // Kombinierte Suche: Items + Lagerorte in einem Request (ein Roundtrip,
+  // ein gemeinsamer Backend-Index)
+  searchAll: (q: string, tag?: string, signal?: AbortSignal) =>
+    request<SearchAllResult>(
+      `/search/all?q=${encodeURIComponent(q)}${tag ? `&tag=${encodeURIComponent(tag)}` : ""}`,
       signal ? { signal } : undefined
     ),
 

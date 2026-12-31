@@ -244,5 +244,21 @@ c.delete(f"{V1}/items/{mv_item}")
 c.delete(f"{V1}/locations/{mv_loc}")
 c.delete(f"{V1}/locations/{mv_old}")
 
+# --- 22. Health + kombinierte Suche ---
+h = c.get(f"{BASE}/health")
+check("health endpoint", h.status_code == 200 and h.json().get("status") == "ok", h.text)
+
+r = c.get(f"{V1}/search/all", params={"q": "Kuschel"})
+check("suche/all liefert beide Bereiche", r.status_code == 200 and "items" in r.json() and "places" in r.json(), r.text)
+single = c.get(f"{V1}/search", params={"q": "Kuschel"}).json()
+places_single = c.get(f"{V1}/search/places", params={"q": "Kuschel"}).json()
+allr = r.json()
+check("suche/all Items identisch zu /search", allr["items"]["results"] == single["results"], f'{allr["items"]["count"]} vs {single["count"]}')
+check("suche/all Orte identisch zu /search/places", allr["places"]["results"] == places_single["results"], f'{allr["places"]["count"]} vs {places_single["count"]}')
+empty = c.get(f"{V1}/search/all", params={"q": ""})
+check("suche/all leerer Query: neueste Items, keine Orte", empty.status_code == 200 and len(empty.json()["items"]["results"]) > 0 and empty.json()["places"]["results"] == [], empty.text)
+tagged = c.get(f"{V1}/search/all", params={"q": "Kuschel", "tag": "gibt-es-nicht"}).json()
+check("suche/all Tag-Filter greift", tagged["items"]["results"] == [] and tagged["places"]["results"] == [], str(tagged))
+
 print(f"\n{ok} PASS / {fail} FAIL")
 sys.exit(1 if fail else 0)

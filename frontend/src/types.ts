@@ -95,19 +95,10 @@ export interface SearchPlacesResult {
   results: PlaceHit[];
 }
 
-export interface PlaceHit {
-  kind: "s" | "f" | "l";
-  id: number;
-  name: string;
-  path_str: string;
-  item_count: number;
-  names: string[];
-}
-
-export interface SearchPlacesResult {
+export interface SearchAllResult {
   query: string;
-  count: number;
-  results: PlaceHit[];
+  items: SearchResult;
+  places: SearchPlacesResult;
 }
 
 export interface Tag {

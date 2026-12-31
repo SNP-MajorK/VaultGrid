@@ -246,3 +246,12 @@ class SearchPlacesResult(BaseModel):
     query: str
     count: int
     results: list[PlaceHit]
+
+
+class SearchAllResult(BaseModel):
+    """Kombinierte Suche: Items und Lagerorte in einem Request —
+    teilt sich den Ortshierarchie-Index beider Teilsuchen."""
+
+    query: str
+    items: SearchResult
+    places: SearchPlacesResult

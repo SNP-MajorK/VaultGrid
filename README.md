@@ -47,6 +47,12 @@ VaultGrid/
 - `GET /api/v1/search?q=` — sucht in Item-Name/-Code/-Notizen, Tags **und** dem
   vollständigen Ortspfad (Treffer wie „Schublade 3“ oder „Keller“ finden alle Items darin).
   Liefert Breadcrumb-Pfad + erstes Thumbnail. Optional `&tag=` zum Filtern.
+- `GET /api/v1/search/all?q=` — dieselbe Suche kombiniert: Items **und** Lagerorte in
+  einem Request (ein Roundtrip, ein gemeinsamer Backend-Index). Die Frontend-Suche
+  nutzt diesen Endpoint; `/search` und `/search/places` bleiben für Skripte bestehen.
+- `GET /api/health` — Healthcheck für Docker/Überwachung (`{"status":"ok"}`);
+  backend und frontend haben eigene Container-Healthchecks, der Stack startet in
+  der Reihenfolge db → backend → frontend.
 - `POST /api/v1/images/upload/{item_id}` — Multi-Upload (multipart, max 15 MB/Datei,
   max 10 Dateien), legt WebP-Thumbnails (max 400 px) unter `UPLOAD_DIR` ab.
 - `GET /api/v1/export/json` — Vollexport (Orte, Möbel, Slots, Items inkl. Pfade, Tags, Bilder-Metadaten).
