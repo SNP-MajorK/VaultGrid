@@ -3,7 +3,7 @@ import CapturePage, { type CapturePreset } from "./pages/CapturePage";
 import ItemPage from "./pages/ItemPage";
 import PlacesPage from "./pages/PlacesPage";
 import SearchPage from "./pages/SearchPage";
-import { parseEntityHash } from "./QrLabel";
+import { parseEntityHash } from "./qrUtils";
 
 type PlacesDeepLink = { kind: "f" | "s" | "l"; id: number };
 

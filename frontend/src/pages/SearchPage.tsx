@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import jsQR from "jsqr";
 import { api } from "../api";
 import type { ItemBrief, PlaceHit, Tag } from "../types";
 
@@ -27,6 +26,8 @@ export default function SearchPage({
     setScanning(true);
     setError(null);
     try {
+      // jsQR (~100 KB) nur bei tatsächlichem Scan laden
+      const { default: jsQR } = await import("jsqr");
       const url = URL.createObjectURL(file);
       try {
         const img = await new Promise<HTMLImageElement>((res, rej) => {
@@ -79,19 +80,30 @@ export default function SearchPage({
     }
     setLoading(true);
     setError(null);
+    // Alte, noch laufende Suchanfragen abbrechen — sonst prasselt es
+    // beim schnellen Tippen mit Requests und alte Ergebnisse können
+    // neue überschreiben.
+    const ac = new AbortController();
     const handle = setTimeout(() => {
       Promise.all([
-        api.search(query.trim(), activeTag ?? undefined),
-        api.searchPlaces(query.trim(), activeTag ?? undefined),
+        api.search(query.trim(), activeTag ?? undefined, ac.signal),
+        api.searchPlaces(query.trim(), activeTag ?? undefined, ac.signal),
       ])
         .then(([items, places]) => {
           setResults(items.results);
           setPlaceHits(places.results);
         })
-        .catch((e) => setError(String(e.message ?? e)))
-        .finally(() => setLoading(false));
+        .catch((e) => {
+          if (!ac.signal.aborted) setError(String(e.message ?? e));
+        })
+        .finally(() => {
+          if (!ac.signal.aborted) setLoading(false);
+        });
     }, 250);
-    return () => clearTimeout(handle);
+    return () => {
+      clearTimeout(handle);
+      ac.abort();
+    };
   }, [query, activeTag]);
 
   return (
@@ -205,6 +217,8 @@ export default function SearchPage({
                     <img
                       src={it.thumb_url}
                       alt=""
+                      loading="lazy"
+                      decoding="async"
                       className="h-14 w-14 shrink-0 rounded-lg object-cover"
                     />
                   ) : (

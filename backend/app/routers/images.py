@@ -75,7 +75,8 @@ def _serve(img: models.ItemImage, rel: str, media_fallback: str) -> FileResponse
     full = os.path.realpath(os.path.join(UPLOAD_DIR, rel))
     if not full.startswith(os.path.realpath(UPLOAD_DIR)) or not os.path.isfile(full):
         raise HTTPException(404, "Bilddatei fehlt auf der Platte")
-    return FileResponse(full)
+    # Bild-IDs sind stabil und Dateien unveränderlich -> 7 Tage browserseitig cachen
+    return FileResponse(full, headers={"Cache-Control": "private, max-age=604800"})
 
 
 @router.get("/{image_id}/file")

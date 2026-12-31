@@ -13,7 +13,20 @@ import type {
 
 const BASE = "/api/v1";
 
+// Kleiner In-Memory-Cache für GETs: Tab-Wechsel und Zurück-Navigieren
+// laden innerhalb von CACHE_TTL_MS sofort aus dem Cache statt neue
+// Runden zum Pi zu drehen. Jeder Schreibvorgang invalidiert alles.
+const _cache = new Map<string, { at: number; data: unknown }>();
+const CACHE_TTL_MS = 4000;
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const method = options?.method ?? "GET";
+  if (method !== "GET") _cache.clear();
+  const key = `${method} ${path}`;
+  if (method === "GET") {
+    const hit = _cache.get(key);
+    if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.data as T;
+  }
   const res = await fetch(`${BASE}${path}`, options);
   if (!res.ok) {
     let detail = `Fehler ${res.status}`;
@@ -27,7 +40,9 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     throw new Error(detail);
   }
   if (res.status === 204) return undefined as T;
-  return res.json();
+  const data = (await res.json()) as T;
+  if (method === "GET") _cache.set(key, { at: Date.now(), data });
+  return data;
 }
 
 const jsonInit = (method: string, body: unknown): RequestInit => ({
@@ -101,13 +116,15 @@ export const api = {
   deleteTag: (id: number) => request<void>(`/tags/${id}`, { method: "DELETE" }),
 
   // Suche
-  search: (q: string, tag?: string) =>
+  search: (q: string, tag?: string, signal?: AbortSignal) =>
     request<SearchResult>(
-      `/search?q=${encodeURIComponent(q)}${tag ? `&tag=${encodeURIComponent(tag)}` : ""}`
+      `/search?q=${encodeURIComponent(q)}${tag ? `&tag=${encodeURIComponent(tag)}` : ""}`,
+      signal ? { signal } : undefined
     ),
-  searchPlaces: (q: string, tag?: string) =>
+  searchPlaces: (q: string, tag?: string, signal?: AbortSignal) =>
     request<SearchPlacesResult>(
-      `/search/places?q=${encodeURIComponent(q)}${tag ? `&tag=${encodeURIComponent(tag)}` : ""}`
+      `/search/places?q=${encodeURIComponent(q)}${tag ? `&tag=${encodeURIComponent(tag)}` : ""}`,
+      signal ? { signal } : undefined
     ),
 
   // Bilder

@@ -46,19 +46,23 @@ def list_all(db: Session = Depends(get_db)):
 
 @router.get("/tree", response_model=list[schemas.LocationTreeOut])
 def tree(db: Session = Depends(get_db)):
-    locs = db.scalars(select(models.Location).order_by(models.Location.name)).all()
-    by_id: dict[int, schemas.LocationTreeOut] = {}
-    for l in locs:
-        node = schemas.LocationTreeOut.model_validate(l)
-        # model_validate füllt children bereits aus der ORM-Relationship —
-        # sonst landet jedes Kind später ein zweites Mal in der Liste.
-        node.children = []
-        by_id[l.id] = node
+    # Spalten direkt lesen: model_validate über die ORM-Objekte würde die
+    # children-Relationship pro Knoten lazy laden (N+1) — nur um sie danach
+    # wieder wegzuwerfen.
+    rows = db.execute(
+        select(models.Location.id, models.Location.name, models.Location.parent_id).order_by(
+            models.Location.name
+        )
+    ).all()
+    by_id: dict[int, schemas.LocationTreeOut] = {
+        r.id: schemas.LocationTreeOut(id=r.id, name=r.name, parent_id=r.parent_id, children=[])
+        for r in rows
+    }
     roots: list[schemas.LocationTreeOut] = []
-    for l in locs:
-        node = by_id[l.id]
-        if l.parent_id and l.parent_id in by_id:
-            by_id[l.parent_id].children.append(node)
+    for r in rows:
+        node = by_id[r.id]
+        if r.parent_id and r.parent_id in by_id:
+            by_id[r.parent_id].children.append(node)
         else:
             roots.append(node)
     return roots

@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
 import type { CapturePreset } from "./CapturePage";
 import type { Furniture, Item, ItemBrief, LocationTree, Slot, SlotType, Tag } from "../types";
 import { SLOT_TYPE_LABEL } from "../types";
-import QrLabelModal, { type QrKind } from "../QrLabel";
+import type { QrKind } from "../qrUtils";
+
+// qrcode-Bibliothek nur laden, wenn ein QR-Dialog wirklich geöffnet wird
+const QrLabelModal = lazy(() => import("../QrLabel"));
 
 type Crumb =
   | { kind: "root" }
@@ -132,7 +135,9 @@ export default function PlacesPage({
       {top.kind === "root" && <TagsManager />}
 
       {qr && (
-        <QrLabelModal target={{ kind: qr.kind, id: qr.id }} title={qr.title} subtitle={qr.subtitle} onClose={() => setQr(null)} />
+        <Suspense fallback={null}>
+          <QrLabelModal target={{ kind: qr.kind, id: qr.id }} title={qr.title} subtitle={qr.subtitle} onClose={() => setQr(null)} />
+        </Suspense>
       )}
     </div>
   );
@@ -881,7 +886,7 @@ function SlotView({
               className="flex w-full items-center gap-3 rounded-xl bg-white dark:bg-slate-900 p-3 text-left shadow-sm active:bg-slate-50"
             >
               {it.images[0] ? (
-                <img src={it.images[0].thumb_url} alt="" className="h-12 w-12 rounded-lg object-cover" />
+                <img src={it.images[0].thumb_url} alt="" loading="lazy" decoding="async" className="h-12 w-12 rounded-lg object-cover" />
               ) : (
                 <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-slate-200 dark:bg-slate-700">📦</div>
               )}

@@ -1,7 +1,9 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { api } from "../api";
 import type { Furniture, Item, ItemImage, LocationTree, Slot } from "../types";
-import QrLabelModal from "../QrLabel";
+
+// qrcode-Bibliothek nur laden, wenn der QR-Dialog geöffnet wird
+const QrLabelModal = lazy(() => import("../QrLabel"));
 
 export default function ItemPage({
   itemId,
@@ -213,6 +215,8 @@ export default function ItemPage({
               <img
                 src={img.thumb_url}
                 alt=""
+                loading="lazy"
+                decoding="async"
                 className="h-28 w-28 rounded-lg object-cover"
                 onClick={() => setBigImage(img)}
               />
@@ -397,12 +401,14 @@ export default function ItemPage({
       )}
 
       {showQr && (
-        <QrLabelModal
-          target={{ kind: "i", id: item.id }}
-          title={item.name}
-          subtitle={item.path_str || undefined}
-          onClose={() => setShowQr(false)}
-        />
+        <Suspense fallback={null}>
+          <QrLabelModal
+            target={{ kind: "i", id: item.id }}
+            title={item.name}
+            subtitle={item.path_str || undefined}
+            onClose={() => setShowQr(false)}
+          />
+        </Suspense>
       )}
     </div>
   );
