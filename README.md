@@ -161,6 +161,15 @@ VAULTGRID_BASE=http://<server>:9080 python tests/api_smoke_test.py   # gegen den
 Die Entwicklung dieses Projekts erfolgte mit Unterstützung lokaler KI-Modelle
 (Qwen 3.8 und Qwen 4.0, lokal betrieben).
 
+## Versionierung
+
+Einzige Quelle der Wahrheit ist `backend/app/__init__.py` (`__version__`). Die
+Version erscheint an drei Stellen: Swagger unter `/api/docs`, dem
+`/api/health`-Endpoint (Feld `version`) und unten im Tab „Einstellungen".
+
+Bei Änderungen: `__version__` hochzählen, committen und mit einem Tag
+markieren (`git tag -a vX.Y.Z -m "..." && git push origin vX.Y.Z`).
+
 ## Lizenz
 
 MIT-Lizenz — siehe [LICENSE](LICENSE). Die App ist frei nutzbar, veränderbar und

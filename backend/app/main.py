@@ -3,10 +3,11 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from . import __version__
 from .config import UPLOAD_DIR
 from .routers import export, furniture, images, items, locations, search, slots, tags
 
-app = FastAPI(title="VaultGrid API", version="1.0.0", docs_url="/api/docs", openapi_url="/api/openapi.json")
+app = FastAPI(title="VaultGrid API", version=__version__, docs_url="/api/docs", openapi_url="/api/openapi.json")
 
 app.add_middleware(
     CORSMiddleware,
@@ -35,4 +36,4 @@ def _startup() -> None:
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"status": "ok", "app": "vaultgrid"}
+    return {"status": "ok", "app": "vaultgrid", "version": __version__}

@@ -134,6 +134,8 @@ export default function PlacesPage({
 
       {top.kind === "root" && <TagsManager />}
 
+      {top.kind === "root" && <VersionFooter />}
+
       {qr && (
         <Suspense fallback={null}>
           <QrLabelModal target={{ kind: qr.kind, id: qr.id }} title={qr.title} subtitle={qr.subtitle} onClose={() => setQr(null)} />
@@ -1092,5 +1094,22 @@ function SectionTitle({ children }: { children: ReactNode }) {
     <h3 className="mb-2 mt-5 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
       {children}
     </h3>
+  );
+}
+
+// Versionsanzeige aus der API (einzige Quelle: backend/app/__init__.py)
+function VersionFooter() {
+  const [version, setVersion] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch("/api/health")
+      .then((r) => r.json())
+      .then((d) => setVersion(typeof d.version === "string" ? d.version : null))
+      .catch(() => {});
+  }, []);
+
+  if (!version) return null;
+  return (
+    <p className="mt-8 pb-2 text-center text-xs text-slate-400 dark:text-slate-500">VaultGrid v{version}</p>
   );
 }

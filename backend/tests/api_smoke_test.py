@@ -33,7 +33,7 @@ c = httpx.Client(timeout=20)
 
 # 1) Health
 r = c.get(f"{BASE}/health")
-check("health", r.status_code == 200 and r.json()["status"] == "ok", r.text)
+check("health (inkl. Version)", r.status_code == 200 and r.json()["status"] == "ok" and r.json().get("version"), r.text)
 
 # 2) Suche nach Lego (direkter Namestreffer)
 r = c.get(f"{V1}/search", params={"q": "lego"})
