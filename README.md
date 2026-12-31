@@ -155,3 +155,14 @@ Smoke-Test gegen eine laufende Backend-Instanz:
 cd backend && python tests/api_smoke_test.py            # gegen http://127.0.0.1:9011
 VAULTGRID_BASE=http://<server>:9080 python tests/api_smoke_test.py   # gegen den Deploy-Stack
 ```
+
+## 🤖 KI-Unterstützung
+
+Die Entwicklung dieses Projekts erfolgte mit Unterstützung lokaler KI-Modelle
+(Qwen 3.8 und Qwen 4.0, lokal betrieben).
+
+## Lizenz
+
+MIT-Lizenz — siehe [LICENSE](LICENSE). Die App ist frei nutzbar, veränderbar und
+weitergebbar; einzige Bedingung: der Copyright-Verweis (und der Lizenztext)
+bleibt bei Weiterverwendung erhalten.
