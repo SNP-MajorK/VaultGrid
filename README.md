@@ -103,14 +103,33 @@ Dafür gibt es **Duplizieren**:
 
 - Item öffnen → **Duplizieren** → Anzahl der Kopien wählen (1–50) → fertig.
   Jede Kopie wird ein **eigenes Item mit Menge 1** am gleichen Ort.
-- Fotos, Tags und Attribute werden **mitkopiert** — die Bilder als echte
-  Dateikopien unter neuen Namen, damit das Löschen eines Items nie die
-  Dateien eines anderen betrifft.
+- Fotos, Tags, Attribute und Kauf-/Garantie-Infos werden **mitkopiert** — die
+  Bilder als echte Dateikopien unter neuen Namen, damit das Löschen eines
+  Items nie die Dateien eines anderen betrifft.
 - Der **Verleih-Status wird nicht übernommen** — Kopien gelten als im Haus.
 - Checkbox **„Original danach löschen (Menge aufteilen)"**: ein Item mit
   Menge N wird so in N Einzelstücke aufgeteilt und das Original verschwindet.
   Der Dialog schlägt als Anzahl automatisch die aktuelle Menge vor.
 - API: `POST /api/v1/items/{id}/duplicate` mit `{"count": N, "delete_source": bool}`.
+
+## 🧾 Kaufdatum & Garantie
+
+Zum Prüfen, **wann die Garantie abläuft**, kann jedes Item optionale Kauf-Infos
+bekommen — Item öffnen → Bearbeiten → **🧾 Kauf & Garantie**:
+
+- **Kaufdatum** + **Garantiedauer in Monaten** (z. B. 24) — die App rechnet
+  das Ablaufdatum live aus (im Formular als Vorschau sichtbar) und zeigt auf
+  der Item-Seite eine statusfarbige Box:
+  - 🟢 grün: Garantie läuft noch
+  - 🟡 gelb: läuft in ≤ 60 Tagen ab (mit Rest Tagen)
+  - 🔴 rot: abgelaufen (mit Datum)
+- **Bestellnummer** und **Kaufort** — rein informativ, z. B. für die
+  Rechnungsfindung beim Garantieantrag.
+- Alle vier Felder sind **optional** und lassen sich gefahrlos wieder
+  leeren (das Löschen der Felder wird übernommen, alte Werte verschwinden).
+- Duplizieren erbt die Kauf-Infos — gleiches Produkt, gleicher Kaufbeleg.
+- Im JSON-Backup (`/api/v1/export/json`) sind die Felder plus
+  `warranty_expires` enthalten.
 
 ## 🔧 Attribute (technische Daten)
 

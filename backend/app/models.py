@@ -1,7 +1,9 @@
-from datetime import datetime, timezone
+import calendar
+from datetime import date, datetime, timezone
 
 from sqlalchemy import (
     Column,
+    Date,
     DateTime,
     ForeignKey,
     Integer,
@@ -126,6 +128,11 @@ class Item(Base):
     lent_to: Mapped[str | None] = mapped_column(String(200), nullable=True)
     lent_where: Mapped[str | None] = mapped_column(String(300), nullable=True)
     lent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Kauf-/Garantie-Infos (optional — fuellt der Nutzer nach der Erfassung)
+    purchase_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    order_number: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    purchase_location: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    warranty_months: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )
@@ -142,6 +149,22 @@ class Item(Base):
     attributes: Mapped[list["ItemAttribute"]] = relationship(
         back_populates="item", cascade="all, delete-orphan", order_by="ItemAttribute.sort_order"
     )
+
+    @property
+    def warranty_expires(self) -> date | None:
+        """Ablaufdatum der Garantie: Kaufdatum + Garantiezeit in Monaten.
+
+        Manuelle Monatsrechnung (kein dateutil im Stack); der Tag wird ans
+        Monatsende geklemmt — 31.01. + 1 Monat ist der 28./29.02.
+        Nur mit Kaufdatum UND Garantiezeit aussagekraeftig, sonst None.
+        """
+        if not self.purchase_date or not self.warranty_months:
+            return None
+        total = (self.purchase_date.month - 1) + self.warranty_months
+        year = self.purchase_date.year + total // 12
+        month = total % 12 + 1
+        day = min(self.purchase_date.day, calendar.monthrange(year, month)[1])
+        return date(year, month, day)
 
 
 class ItemImage(Base):

@@ -111,6 +111,10 @@ def create(payload: schemas.ItemCreate, db: Session = Depends(get_db)):
         location_id=location_id,
         furniture_id=furniture_id,
         slot_id=payload.slot_id,
+        purchase_date=payload.purchase_date,
+        order_number=payload.order_number,
+        purchase_location=payload.purchase_location,
+        warranty_months=payload.warranty_months,
     )
     item.tags = _resolve_tags(db, payload.tags)
     item.attributes = _build_attributes(payload.attributes)
@@ -252,8 +256,8 @@ def _copy_image_file(rel: str) -> str:
 def duplicate(item_id: int, payload: schemas.ItemDuplicateIn, db: Session = Depends(get_db)):
     """Item duplizieren — fuer gleichartige Einzelstuecke (z. B. drei
     Bohrmaschinen, von denen einzelne verliehen werden). Jede Kopie ist ein
-    eigenes Item mit quantity=1 am gleichen Ort; Photos, Tags und Attribute
-    werden mitkopiert (Bilder als echte Dateikopien). Der Verleih-Status
+    eigenes Item mit quantity=1 am gleichen Ort; Photos, Tags, Attribute und
+    Kauf-/Garantie-Infos werden mitkopiert (Bilder als echte Dateikopien). Der Verleih-Status
     wird NICHT uebernommen — Kopien gelten als im Haus. Mit
     delete_source=true verschwindet das Original nach dem Duplizieren
     (Aufteilen einer Menge in Einzelstuecke)."""
@@ -268,6 +272,11 @@ def duplicate(item_id: int, payload: schemas.ItemDuplicateIn, db: Session = Depe
             code=src.code,
             quantity=1,
             notes=src.notes,
+            # Kauf-/Garantie-Infos gehören zum gleichen Produkt — miterben
+            purchase_date=src.purchase_date,
+            order_number=src.order_number,
+            purchase_location=src.purchase_location,
+            warranty_months=src.warranty_months,
         )
         new.tags = list(src.tags)
         new.attributes = [

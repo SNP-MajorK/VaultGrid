@@ -62,6 +62,11 @@ export interface Item {
   lent_to: string | null;
   lent_where: string | null;
   lent_at: string | null;
+  purchase_date: string | null;
+  order_number: string | null;
+  purchase_location: string | null;
+  warranty_months: number | null;
+  warranty_expires: string | null;
   tags: string[];
   attributes: ItemAttribute[];
   path: string[];

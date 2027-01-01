@@ -49,6 +49,11 @@ export default function ItemPage({
   const [dupBusy, setDupBusy] = useState(false);
   const [dupError, setDupError] = useState<string | null>(null);
   const [lentWhere, setLentWhere] = useState("");
+  // Kauf-/Garantie-Infos (Bearbeitungsmodus)
+  const [purchaseDate, setPurchaseDate] = useState("");
+  const [orderNumber, setOrderNumber] = useState("");
+  const [purchaseLocation, setPurchaseLocation] = useState("");
+  const [warrantyMonths, setWarrantyMonths] = useState("");
 
   // Lagerort-Auswahl (Bearbeitungsmodus)
   const [tree, setTree] = useState<LocationTree[] | null>(null);
@@ -72,6 +77,10 @@ export default function ItemPage({
         setLent(!!it.lent_at);
         setLentTo(it.lent_to ?? "");
         setLentWhere(it.lent_where ?? "");
+        setPurchaseDate(it.purchase_date ?? "");
+        setOrderNumber(it.order_number ?? "");
+        setPurchaseLocation(it.purchase_location ?? "");
+        setWarrantyMonths(it.warranty_months != null ? String(it.warranty_months) : "");
       })
       .catch((e) => setError(String(e.message ?? e)));
   };
@@ -145,6 +154,7 @@ export default function ItemPage({
   const save = async () => {
     setBusy(true);
     try {
+      const wm = parseInt(warrantyMonths, 10);
       const payload: Record<string, unknown> = {
         name,
         code: code || null,
@@ -152,6 +162,11 @@ export default function ItemPage({
         notes: notes || null,
         tags: tagList,
         attributes: cleanAttrs(attrs),
+        // Immer mitsenden — ein explizites null laescht den Wert (exclude_unset)
+        purchase_date: purchaseDate || null,
+        order_number: orderNumber.trim() || null,
+        purchase_location: purchaseLocation.trim() || null,
+        warranty_months: Number.isFinite(wm) && wm > 0 ? wm : null,
       };
       if (selSlot != null) {
         payload.slot_id = selSlot; // Backend zieht den Ort automatisch mit nach
@@ -276,6 +291,12 @@ export default function ItemPage({
   };
 
   const locNames = tree ? locNameMap(tree) : {};
+  // Live-Vorschau des Garantie-Ablaufs waehrend der Bearbeitung
+  const wmPreview = parseInt(warrantyMonths, 10);
+  const editExpires =
+    purchaseDate && Number.isFinite(wmPreview) && wmPreview > 0
+      ? plusMonths(purchaseDate, wmPreview)
+      : null;
 
   if (error)
     return (
@@ -425,8 +446,12 @@ export default function ItemPage({
             {item.attributes.map((a) => (
               <Row key={a.id} label={a.key} value={a.value} />
             ))}
+            {item.purchase_date && <Row label="Gekauft" value={fmtDate(item.purchase_date)} />}
+            {item.order_number && <Row label="Bestell-Nr." value={item.order_number} />}
+            {item.purchase_location && <Row label="Kaufort" value={item.purchase_location} />}
             <Row label="Erfasst" value={new Date(item.created_at).toLocaleString("de-DE")} />
           </dl>
+          {item.warranty_expires && <WarrantyBox expires={item.warranty_expires} />}
           <div className="mt-4 flex flex-wrap gap-3">
             <button
               onClick={startEdit}
@@ -574,6 +599,59 @@ export default function ItemPage({
                 </Field>
               </div>
             )}
+          </div>
+
+          <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3">
+            <p className="mb-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
+              🧾 Kauf &amp; Garantie{" "}
+              <span className="font-normal text-slate-500 dark:text-slate-400">
+                · optional — z. B. für den Garantieablauf
+              </span>
+            </p>
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Kaufdatum">
+                  <input
+                    type="date"
+                    className={inputCls}
+                    value={purchaseDate}
+                    onChange={(e) => setPurchaseDate(e.target.value)}
+                  />
+                </Field>
+                <Field label="Garantie (Monate)">
+                  <input
+                    type="number"
+                    min={1}
+                    max={600}
+                    placeholder="z. B. 24"
+                    className={inputCls}
+                    value={warrantyMonths}
+                    onChange={(e) => setWarrantyMonths(e.target.value)}
+                  />
+                </Field>
+              </div>
+              {editExpires && (
+                <p className="text-sm text-slate-600 dark:text-slate-300">
+                  ⏳ Garantie läuft ab: <strong>{fmtDate(editExpires)}</strong>
+                </p>
+              )}
+              <Field label="Bestellnummer (optional)">
+                <input
+                  className={inputCls}
+                  value={orderNumber}
+                  onChange={(e) => setOrderNumber(e.target.value)}
+                  placeholder="z. B. Bestellbestätigung / Rechnungs-Nr."
+                />
+              </Field>
+              <Field label="Kaufort (optional)">
+                <input
+                  className={inputCls}
+                  value={purchaseLocation}
+                  onChange={(e) => setPurchaseLocation(e.target.value)}
+                  placeholder="z. B. MediaMarkt, Amazon"
+                />
+              </Field>
+            </div>
           </div>
 
           <div className="flex gap-3">
@@ -744,6 +822,48 @@ function Row({ label, value }: { label: string; value: string }) {
       <dd className="break-words">{value}</dd>
     </div>
   );
+}
+
+/** ISO-Datum (YYYY-MM-DD) als lokales Datum formatieren — ohne
+ *  Zeitzonen-Verschiebung wie bei new Date("YYYY-MM-DD") (das ist UTC). */
+function fmtDate(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("de-DE");
+}
+
+/** Monate auf ein ISO-Datum addieren; Tag wird ans Monatsende geklemmt
+ *  (31.01. + 1 Monat = 28./29.02.) — gleiche Logik wie im Backend. */
+function plusMonths(iso: string, months: number): string | null {
+  const d = new Date(`${iso}T00:00:00`);
+  if (Number.isNaN(d.getTime()) || !months) return null;
+  const day = d.getDate();
+  d.setMonth(d.getMonth() + months);
+  if (d.getDate() < day) d.setDate(0);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** Garantie-Statusbox: rot = abgelaufen, gelb = läuft in <= 60 Tagen ab,
+ *  gruen = laeuft noch. */
+function WarrantyBox({ expires }: { expires: string }) {
+  const [y, m, d] = expires.split("-").map(Number);
+  const end = new Date(y, m - 1, d).getTime();
+  const days = Math.ceil((end - Date.now()) / 86400000);
+  const box =
+    days < 0
+      ? "border-red-300 dark:border-red-500/50 bg-red-50 dark:bg-red-400/10 text-red-900 dark:text-red-100"
+      : days <= 60
+        ? "border-amber-300 dark:border-amber-500/50 bg-amber-50 dark:bg-amber-400/10 text-amber-900 dark:text-amber-100"
+        : "border-emerald-300 dark:border-emerald-500/50 bg-emerald-50 dark:bg-emerald-400/10 text-emerald-900 dark:text-emerald-100";
+  const txt =
+    days < 0
+      ? `❌ Garantie abgelaufen am ${fmtDate(expires)}`
+      : days === 0
+        ? `⚠️ Garantie läuft heute ab (${fmtDate(expires)})`
+        : days <= 60
+          ? `⚠️ Garantie läuft am ${fmtDate(expires)} ab — noch ${days} Tage`
+          : `✅ Garantie bis ${fmtDate(expires)} (noch ${Math.round(days / 30)} Monate)`;
+  return <div className={`mt-4 rounded-xl border p-4 text-sm font-semibold ${box}`}>{txt}</div>;
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {

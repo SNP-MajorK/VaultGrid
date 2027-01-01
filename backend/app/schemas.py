@@ -1,6 +1,14 @@
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+def _norm_text(v):
+    """Leere Eingaben als 'nicht angegeben' (None) speichern statt ''."""
+    if isinstance(v, str):
+        v = v.strip()
+        return v or None
+    return v
 
 
 def _tag_names(v):
@@ -176,8 +184,15 @@ class ItemBase(BaseModel):
     location_id: int | None = None
     slot_id: int | None = None
     furniture_id: int | None = None
+    # Kauf-/Garantie-Infos (optional)
+    purchase_date: date | None = None
+    order_number: str | None = Field(default=None, max_length=200)
+    purchase_location: str | None = Field(default=None, max_length=300)
+    warranty_months: int | None = Field(default=None, ge=0, le=600)
     tags: list[str] = []
     attributes: list[ItemAttributeIn] = []
+
+    _norm_purchase_text = field_validator("order_number", "purchase_location", mode="after")(_norm_text)
 
 
 class ItemCreate(ItemBase):
@@ -200,11 +215,18 @@ class ItemUpdate(BaseModel):
     location_id: int | None = None
     slot_id: int | None = None
     furniture_id: int | None = None
+    # Kauf-/Garantie-Infos — explizites null laescht den Wert
+    purchase_date: date | None = None
+    order_number: str | None = Field(default=None, max_length=200)
+    purchase_location: str | None = Field(default=None, max_length=300)
+    warranty_months: int | None = Field(default=None, ge=0, le=600)
     tags: list[str] | None = None
     attributes: list[ItemAttributeIn] | None = None
     lent_to: str | None = Field(default=None, max_length=200)
     lent_where: str | None = Field(default=None, max_length=300)
     clear_lent: bool = False
+
+    _norm_purchase_text = field_validator("order_number", "purchase_location", mode="after")(_norm_text)
 
 
 class ItemOut(BaseModel):
@@ -222,6 +244,11 @@ class ItemOut(BaseModel):
     lent_to: str | None = None
     lent_where: str | None = None
     lent_at: datetime | None = None
+    purchase_date: date | None = None
+    order_number: str | None = None
+    purchase_location: str | None = None
+    warranty_months: int | None = None
+    warranty_expires: date | None = None  # computed: Kaufdatum + Garantiezeit
     tags: list[str] = []
     path: list[str] = []
     path_str: str = ""
