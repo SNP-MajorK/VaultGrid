@@ -9,6 +9,7 @@ Selbst gehostetes, lokales Hausinventar-System: erfasse und finde Gegenstände b
 - 🏷️ **Tags, Attribute & QR-Labels** — Tag-Eingabe mit Autovervollständigung, freie Schlüssel-Wert-Paare (z. B. Spannung), QR-Codes zum Drucken (Dymo) und Scannen
 - ⏳ **Verleih-Verwaltung** — Items als verliehen/in Benutzung markieren; auf einen Blick, was wo unterwegs ist und wohin es zurück gehört
 - 📋 **Duplizieren** — Mengen in Einzelstücke aufteilen; Fotos und Infos werden mitkopiert
+- 🕘 **Item-Historie** — Timeline pro Item: erfasst, bearbeitet, umgezogen, verliehen/zurück, dupliziert — mit Relativzeit
 - 🧾 **Kaufdatum & Garantie** — Kauf-Infos pro Item, berechnetes Garantie-Ablaufdatum mit statusfarbiger Anzeige
 - 🔍 **Suche, Backup & Dark Mode** — Volltextsuche über alles (inkl. Attribute), JSON-Export, helles/dunkles Design
 
@@ -69,6 +70,7 @@ VaultGrid/
   Originale werden auf max. 2048 px (lange Kante, per `ORIG_MAX_SIZE` einstellbar)
   verkleinert und als JPEG (Qualität 85) gespeichert; animierte GIFs bleiben unverändert.
 - `GET /api/v1/export/json` — Vollexport (Orte, Möbel, Slots, Items inkl. Pfade, Tags, Attribute, Bilder-Metadaten).
+- `GET /api/v1/items/{id}/events` — Item-Historie (Audit-Log), neuestes zuerst.
 - Löschschutz: Orte/Möbel/Fächer mit Items darin lassen sich nicht löschen (HTTP 409).
   Bei Orten zählt der ganze Teilbaum (Unterorte, deren Möbel und Fächer).
 - Beim Erfassen (📸 + Neu) lässt sich der Lagerort im „Ort wählen“-Picker **direkt neu
@@ -121,6 +123,28 @@ Dafür gibt es **Duplizieren**:
   Menge N wird so in N Einzelstücke aufgeteilt und das Original verschwindet.
   Der Dialog schlägt als Anzahl automatisch die aktuelle Menge vor.
 - API: `POST /api/v1/items/{id}/duplicate` mit `{"count": N, "delete_source": bool}`.
+
+## 🕘 Item-Historie (Audit-Log)
+
+Jedes Item speichert, **was wann passiert ist**. Unter den Aktions-Buttons
+der Item-Seite gibt es die zugeklappte Sektion **„🕘 Verlauf"** — die
+Timeline des Items, neuestes zuerst:
+
+- 🆕 **Erfasst** — mit dem Lagerort zum Zeitpunkt der Erfassung
+- ✏️ **Bearbeitet** — nennt die geänderten Felder beim Namen
+  (z. B. „Bearbeitet: Name, Tags")
+- 📦 **Versetzt** — alter und neuer Pfad (z. B. von „1.OG > Kinderzimmer"
+  nach „Keller")
+- ⏳ **Verliehen / 🏠 Zurück im Haus** — an wen und wo, und wann es
+  zurückkam
+- 📋 **Dupliziert** — von welchem Item die Kopie stammt
+
+Bestandsitems werden beim Update **nachträglich versorgt** (Backfill): Jedes
+Item bekommt einen Anlege-Eintrag aus seinem Anlegedatum, die Timeline ist
+also nie leer. Die Einträge liegen in der lokalen Datenbank
+(Tabelle `item_events`) und verschwinden mit dem Item.
+
+- API: `GET /api/v1/items/{id}/events` — alle Ereignisse, neuestes zuerst.
 
 ## 🧾 Kaufdatum & Garantie
 
