@@ -118,6 +118,8 @@ export const api = {
   updateItem: (id: number, p: Record<string, unknown>) =>
     request<Item>(`/items/${id}`, jsonInit("PATCH", p)),
   deleteItem: (id: number) => request<void>(`/items/${id}`, { method: "DELETE" }),
+  duplicateItem: (id: number, count: number, deleteSource = false) =>
+    request<Item[]>(`/items/${id}/duplicate`, jsonInit("POST", { count, delete_source: deleteSource })),
   // Bisher genutzte Attribut-Schluessel (Autovervollstaendigung im Attribut-Formular)
   attributeKeys: () => request<string[]>("/items/attributes/keys"),
 

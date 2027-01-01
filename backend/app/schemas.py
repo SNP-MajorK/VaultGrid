@@ -184,6 +184,14 @@ class ItemCreate(ItemBase):
     pass
 
 
+class ItemDuplicateIn(BaseModel):
+    """Kopien eines Items anlegen (z. B. um eine Menge in Einzelstuecke
+    aufzuteilen, die einzeln verliehen/genutzt werden)."""
+
+    count: int = Field(default=1, ge=1, le=50)
+    delete_source: bool = False
+
+
 class ItemUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=300)
     code: str | None = Field(default=None, max_length=100)

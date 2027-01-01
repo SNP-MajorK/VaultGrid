@@ -95,6 +95,7 @@ export default function App() {
             itemId={itemId}
             onBack={() => setItemId(null)}
             onChanged={() => setPlacesTick((t) => t + 1)}
+            onOpen={openItem}
           />
         ) : tab === "search" ? (
           <SearchPage openItem={openItem} openPlaces={openPlaces} />

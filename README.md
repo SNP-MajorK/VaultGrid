@@ -94,6 +94,24 @@ Jedes Item kann als **verliehen** oder **in Benutzung** markiert werden — mit 
 
 Der Status ist Teil des JSON-Backups (`/api/v1/export/json`).
 
+## 📋 Duplizieren & Mengen aufteilen
+
+Bei manchen Dingen lohnt sich die Menge-Feld nicht — etwa drei gleiche
+Bohrmaschinen, von denen einzelne verliehen werden, weil der Verleih-Status
+pro Item gilt und nicht alle drei gleichzeitig unterwegs sein müssen.
+Dafür gibt es **Duplizieren**:
+
+- Item öffnen → **Duplizieren** → Anzahl der Kopien wählen (1–50) → fertig.
+  Jede Kopie wird ein **eigenes Item mit Menge 1** am gleichen Ort.
+- Fotos, Tags und Attribute werden **mitkopiert** — die Bilder als echte
+  Dateikopien unter neuen Namen, damit das Löschen eines Items nie die
+  Dateien eines anderen betrifft.
+- Der **Verleih-Status wird nicht übernommen** — Kopien gelten als im Haus.
+- Checkbox **„Original danach löschen (Menge aufteilen)"**: ein Item mit
+  Menge N wird so in N Einzelstücke aufgeteilt und das Original verschwindet.
+  Der Dialog schlägt als Anzahl automatisch die aktuelle Menge vor.
+- API: `POST /api/v1/items/{id}/duplicate` mit `{"count": N, "delete_source": bool}`.
+
 ## 🔧 Attribute (technische Daten)
 
 Jedes Item kann beliebige **Schlüssel-Wert-Paare** bekommen — z. B. für eine Netzteile-Kiste:

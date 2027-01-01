@@ -11,10 +11,13 @@ export default function ItemPage({
   itemId,
   onBack,
   onChanged,
+  onOpen,
 }: {
   itemId: number;
   onBack: () => void;
   onChanged: () => void;
+  /** Nach dem Duplizieren direkt zum ersten neuen Item navigieren. */
+  onOpen?: (id: number) => void;
 }) {
   const [item, setItem] = useState<Item | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -37,6 +40,13 @@ export default function ItemPage({
   const [attrKeys, setAttrKeys] = useState<string[]>([]);
   const [lent, setLent] = useState(false);
   const [lentTo, setLentTo] = useState("");
+
+  // Duplizieren-Dialog: Kopien anlegen (z. B. Menge in Einzelstuecke aufteilen)
+  const [showDup, setShowDup] = useState(false);
+  const [dupCount, setDupCount] = useState(1);
+  const [dupDeleteSource, setDupDeleteSource] = useState(false);
+  const [dupBusy, setDupBusy] = useState(false);
+  const [dupError, setDupError] = useState<string | null>(null);
   const [lentWhere, setLentWhere] = useState("");
 
   // Lagerort-Auswahl (Bearbeitungsmodus)
@@ -180,6 +190,38 @@ export default function ItemPage({
       setError(String(e.message ?? e));
     } finally {
       setBusy(false);
+    }
+  };
+
+  // Duplizieren-Dialog oeffnen: praktischer Default — liegt eine Menge > 1
+  // an, wird direkt in genau viele Einzelstuecke "aufgeteilt" vorgeschlagen.
+  const openDup = () => {
+    if (!item) return;
+    setDupCount(Math.min(Math.max(item.quantity, 1), 50));
+    setDupDeleteSource(false);
+    setDupError(null);
+    setShowDup(true);
+  };
+
+  const doDuplicate = async () => {
+    if (!item || dupBusy) return;
+    setDupBusy(true);
+    setDupError(null);
+    try {
+      const copies = await api.duplicateItem(item.id, dupCount, dupDeleteSource);
+      setShowDup(false);
+      onChanged();
+      if (dupDeleteSource) {
+        onBack(); // Original ist weg — zurueck zur vorherigen Ansicht
+      } else if (onOpen && copies.length > 0) {
+        onOpen(copies[0].id); // direkt zum ersten Duplikat
+      } else {
+        load(); // Original bleibt: neu laden und hier bleiben
+      }
+    } catch (e: any) {
+      setDupError(String(e.message ?? e));
+    } finally {
+      setDupBusy(false);
     }
   };
 
@@ -347,12 +389,19 @@ export default function ItemPage({
             ))}
             <Row label="Erfasst" value={new Date(item.created_at).toLocaleString("de-DE")} />
           </dl>
-          <div className="mt-4 flex gap-3">
+          <div className="mt-4 flex flex-wrap gap-3">
             <button
               onClick={startEdit}
               className="flex-1 rounded-xl bg-vault-800 dark:bg-sky-600 py-3 font-semibold text-white"
             >
               ✏️ Bearbeiten
+            </button>
+            <button
+              onClick={openDup}
+              className="rounded-xl border border-vault-700 dark:border-sky-500 px-4 py-3 font-semibold text-vault-700 dark:text-sky-300"
+              title="Kopien dieses Items anlegen — z. B. um eine Menge in Einzelstücke aufzuteilen"
+            >
+              Duplizieren
             </button>
             <button
               onClick={() => setShowQr(true)}
@@ -516,6 +565,84 @@ export default function ItemPage({
             onClose={() => setShowQr(false)}
           />
         </Suspense>
+      )}
+
+      {showDup && (
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4"
+          onClick={() => {
+            if (!dupBusy) setShowDup(false);
+          }}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 p-5 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="text-lg font-bold">Item duplizieren</h2>
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              Jede Kopie wird ein eigenes Item mit Menge 1 am gleichen Ort —
+              mit Fotos, Tags und Attributen. Verliehen-Markierungen gelten
+              nur für das Original; Kopien gelten als im Haus.
+            </p>
+            {item.quantity > 1 && (
+              <p className="mt-3 rounded-xl bg-sky-50 dark:bg-sky-400/10 p-3 text-sm text-sky-900 dark:text-sky-100">
+                💡 Dieses Item hat die Menge {item.quantity}. Mit {item.quantity} Kopien
+                und „Original löschen“ teilst du es in Einzelstücke auf.
+              </p>
+            )}
+            <div className="mt-4">
+              <Field label="Anzahl Kopien (1–50)">
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  className={inputCls}
+                  value={dupCount}
+                  onChange={(e) => {
+                    const n = parseInt(e.target.value || "1", 10);
+                    setDupCount(Number.isNaN(n) ? 1 : Math.max(1, Math.min(50, n)));
+                  }}
+                />
+              </Field>
+            </div>
+            <label className="mt-3 flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
+              <input
+                type="checkbox"
+                checked={dupDeleteSource}
+                onChange={(e) => setDupDeleteSource(e.target.checked)}
+                className="h-5 w-5 accent-red-600"
+              />
+              Original danach löschen (Menge aufteilen)
+            </label>
+            {dupError && (
+              <p className="mt-3 rounded-xl bg-red-50 dark:bg-red-400/10 p-3 text-sm text-red-700 dark:text-red-300">
+                ⚠️ {dupError}
+              </p>
+            )}
+            <div className="mt-4 flex gap-3">
+              <button
+                onClick={() => setShowDup(false)}
+                disabled={dupBusy}
+                className="flex-1 rounded-xl border border-slate-300 dark:border-slate-600 py-3 disabled:opacity-50"
+              >
+                Abbrechen
+              </button>
+              <button
+                onClick={doDuplicate}
+                disabled={dupBusy}
+                className="flex-1 rounded-xl bg-vault-800 dark:bg-sky-600 py-3 font-semibold text-white disabled:opacity-50"
+              >
+                {dupBusy
+                  ? "Dupliziere …"
+                  : dupDeleteSource
+                    ? "Aufteilen & Original löschen"
+                    : dupCount === 1
+                      ? "Duplizieren"
+                      : `${dupCount} Kopien anlegen`}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

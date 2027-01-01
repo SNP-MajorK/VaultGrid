@@ -1,8 +1,13 @@
+import os
+import shutil
+import uuid
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from .. import models, schemas
+from ..config import UPLOAD_DIR
 from ..database import get_db
 from ..path_utils import item_path_segments, item_path_str
 from ..thumbnails import delete_files
@@ -229,6 +234,72 @@ def update(item_id: int, payload: schemas.ItemUpdate, db: Session = Depends(get_
     db.commit()
     db.refresh(item)
     return _to_out(db, item)
+
+
+def _copy_image_file(rel: str) -> str:
+    """Kopiert eine Bilddatei unter einen neuen UUID-Namen (gleicher Unterordner)
+    und gibt den neuen Rel-Pfad zurueck. Roher Dateikopie statt Re-Encoding:
+    Qualitaet, Transparenz und Animationen bleiben exakt erhalten — wichtig,
+    weil jede Kopie ihre EIGENEN Dateien braucht (delete_files eines Items
+    duerfte keine Dateien fremder Items loeschen)."""
+    root = os.path.realpath(UPLOAD_DIR)
+    src = os.path.realpath(os.path.join(UPLOAD_DIR, rel))
+    if not src.startswith(root) or not os.path.isfile(src):
+        raise OSError(f"Bilddatei fehlt auf der Platte: {rel}")
+    ext = os.path.splitext(rel)[1] or ".bin"
+    dst_rel = os.path.join(os.path.dirname(rel), uuid.uuid4().hex + ext)
+    shutil.copyfile(src, os.path.join(UPLOAD_DIR, dst_rel))
+    return dst_rel
+
+
+@router.post("/{item_id}/duplicate", response_model=list[schemas.ItemOut], status_code=201)
+def duplicate(item_id: int, payload: schemas.ItemDuplicateIn, db: Session = Depends(get_db)):
+    """Item duplizieren — fuer gleichartige Einzelstuecke (z. B. drei
+    Bohrmaschinen, von denen einzelne verliehen werden). Jede Kopie ist ein
+    eigenes Item mit quantity=1 am gleichen Ort; Photos, Tags und Attribute
+    werden mitkopiert (Bilder als echte Dateikopien). Der Verleih-Status
+    wird NICHT uebernommen — Kopien gelten als im Haus. Mit
+    delete_source=true verschwindet das Original nach dem Duplizieren
+    (Aufteilen einer Menge in Einzelstuecke)."""
+    src = _get(db, item_id)
+    created: list[models.Item] = []
+    for _ in range(payload.count):
+        new = models.Item(
+            location_id=src.location_id,
+            furniture_id=src.furniture_id,
+            slot_id=src.slot_id,
+            name=src.name,
+            code=src.code,
+            quantity=1,
+            notes=src.notes,
+        )
+        new.tags = list(src.tags)
+        new.attributes = [
+            models.ItemAttribute(key=a.key, value=a.value, sort_order=a.sort_order)
+            for a in src.attributes
+        ]
+        for img in src.images:
+            try:
+                orig_rel = _copy_image_file(img.file_path)
+                thumb_rel = _copy_image_file(img.thumb_path)
+            except OSError:
+                continue  # Quelldatei fehlt/beschaedigt: Kopie ohne dieses Bild
+            new.images.append(
+                models.ItemImage(file_path=orig_rel, thumb_path=thumb_rel, sort_order=img.sort_order)
+            )
+        db.add(new)
+        created.append(new)
+    db.commit()
+    for c in created:
+        db.refresh(c)
+
+    if payload.delete_source:
+        for img in src.images:
+            delete_files(img.file_path, img.thumb_path)
+        db.delete(src)
+        db.commit()
+
+    return [_to_out(db, c) for c in created]
 
 
 @router.delete("/{item_id}", status_code=204)
