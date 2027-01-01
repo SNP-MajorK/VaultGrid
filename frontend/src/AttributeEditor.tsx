@@ -40,22 +40,29 @@ export default function AttributeEditor({
     <div className="space-y-2">
       {rows.map((r, i) => (
         <div key={i} className="flex gap-2">
-          <input
-            className={`${inputCls} w-2/5`}
-            list={listId}
-            placeholder={keyPlaceholder}
-            value={r.key}
-            onChange={(e) => set(i, { key: e.target.value })}
-          />
-          <input
-            className={`${inputCls} min-w-0 flex-1`}
-            placeholder={valuePlaceholder}
-            value={r.value}
-            onChange={(e) => set(i, { value: e.target.value })}
-          />
+          {/* Breite am Wrapper, nicht am Input: inputCls enthaelt w-full und
+              wuerde ein angehaengtes w-2/5 ueberstimmen (CSS-Reihenfolge),
+              wodurch das Wertefeld auf ~0 px zerdrueckt wird. */}
+          <div className="w-2/5 shrink-0">
+            <input
+              className={inputCls}
+              list={listId}
+              placeholder={keyPlaceholder}
+              value={r.key}
+              onChange={(e) => set(i, { key: e.target.value })}
+            />
+          </div>
+          <div className="min-w-0 flex-1">
+            <input
+              className={inputCls}
+              placeholder={valuePlaceholder}
+              value={r.value}
+              onChange={(e) => set(i, { value: e.target.value })}
+            />
+          </div>
           <button
             onClick={() => onChange(rows.filter((_, j) => j !== i))}
-            className="shrink-0 rounded-lg border border-slate-300 px-2.5 text-slate-500 dark:border-slate-600 dark:text-slate-400"
+            className="shrink-0 self-center rounded-lg border border-slate-300 px-2.5 py-2 text-slate-500 dark:border-slate-600 dark:text-slate-400"
             title="Zeile entfernen"
           >
             ✕
