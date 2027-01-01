@@ -48,6 +48,15 @@ export interface ItemAttribute {
   value: string;
 }
 
+/** Ein Eintrag im Item-Verlauf (Audit-Log) — Timeline auf der Item-Seite. */
+export interface ItemEvent {
+  id: number;
+  item_id: number;
+  event_type: "created" | "updated" | "moved" | "lent" | "returned" | "duplicated";
+  payload: Record<string, unknown> | null;
+  created_at: string;
+}
+
 export interface Item {
   id: number;
   name: string;

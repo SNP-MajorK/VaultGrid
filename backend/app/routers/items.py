@@ -55,6 +55,15 @@ def _get(db: Session, item_id: int) -> models.Item:
     return item
 
 
+def _log_event(db: Session, item_id: int, event_type: str, payload: dict | None = None) -> None:
+    """Ereignis fuer den Item-Verlauf (Audit-Log) eintragen.
+
+    Wird in der Transaktion des aufrufenden Routers mitgecommittet;
+    die Timeline liefert GET /items/{id}/events.
+    """
+    db.add(models.ItemEvent(item_id=item_id, event_type=event_type, payload=payload))
+
+
 def _validate_place(
     db: Session,
     location_id: int | None,
@@ -120,6 +129,8 @@ def create(payload: schemas.ItemCreate, db: Session = Depends(get_db)):
     item.tags = _resolve_tags(db, payload.tags)
     item.attributes = _build_attributes(payload.attributes)
     db.add(item)
+    db.flush()  # ID holen — der erste Verlaufseintrag referenziert sie
+    _log_event(db, item.id, "created", {"path": item_path_str(db, item) or None})
     db.commit()
     db.refresh(item)
     return _to_out(db, item)
@@ -189,6 +200,19 @@ def get_one(item_id: int, db: Session = Depends(get_db)):
     return _to_out(db, _get(db, item_id))
 
 
+@router.get("/{item_id}/events", response_model=list[schemas.ItemEventOut])
+def list_item_events(item_id: int, db: Session = Depends(get_db)):
+    """Verlauf eines Items als Timeline — neuestes Ereignis zuerst."""
+    _get(db, item_id)
+    return list(
+        db.scalars(
+            select(models.ItemEvent)
+            .where(models.ItemEvent.item_id == item_id)
+            .order_by(models.ItemEvent.created_at.desc(), models.ItemEvent.id.desc())
+        ).all()
+    )
+
+
 @router.patch("/{item_id}", response_model=schemas.ItemOut)
 def update(item_id: int, payload: schemas.ItemUpdate, db: Session = Depends(get_db)):
     item = _get(db, item_id)
@@ -221,6 +245,25 @@ def update(item_id: int, payload: schemas.ItemUpdate, db: Session = Depends(get_
         else:
             # Zurueck auf reine Ortsebene (z. B. Ortswechsel innerhalb des Raums)
             data["furniture_id"] = None
+    # --- Verlauf: Ist-Zustand snapshoten, bevor etwas geaendert wird ---
+    old_pos = (item.location_id, item.slot_id, item.furniture_id)
+    old_path = item_path_str(db, item)
+    old_lent = item.lent_at is not None
+    old_lent_to, old_lent_where = item.lent_to, item.lent_where
+    old_tags = sorted(t.name for t in item.tags)
+    old_attrs = sorted((a.key, a.value) for a in item.attributes)
+    plain_fields = (
+        "name",
+        "code",
+        "quantity",
+        "notes",
+        "purchase_date",
+        "order_number",
+        "purchase_location",
+        "warranty_months",
+    )
+    old_plain = {f: getattr(item, f) for f in plain_fields}
+
     for k, v in data.items():
         setattr(item, k, v)
     if clear_lent:
@@ -232,6 +275,36 @@ def update(item_id: int, payload: schemas.ItemUpdate, db: Session = Depends(get_
         item.tags = _resolve_tags(db, tags)
     if attributes is not None:
         item.attributes = _build_attributes(payload.attributes)
+
+    # --- Verlauf: Ereignisse aus den Aenderungen ableiten ---
+    is_lent = item.lent_at is not None
+    lent_transition = is_lent != old_lent
+    if (item.location_id, item.slot_id, item.furniture_id) != old_pos:
+        _log_event(
+            db,
+            item.id,
+            "moved",
+            {"from": old_path or None, "to": item_path_str(db, item) or None},
+        )
+    if is_lent and not old_lent:
+        _log_event(db, item.id, "lent", {"to": item.lent_to, "where": item.lent_where})
+    elif old_lent and not is_lent:
+        _log_event(db, item.id, "returned")
+    changed = [f for f in plain_fields if getattr(item, f) != old_plain[f]]
+    if tags is not None and sorted(t.name for t in item.tags) != old_tags:
+        changed.append("tags")
+    if attributes is not None and sorted((a.key, a.value) for a in item.attributes) != old_attrs:
+        changed.append("attributes")
+    if not lent_transition:
+        # Verleih-Felder nur als "updated" fuehren, wenn kein lent/returned-
+        # Ereignis lief — sonst ware die Info doppelt da.
+        if item.lent_to != old_lent_to:
+            changed.append("lent_to")
+        if item.lent_where != old_lent_where:
+            changed.append("lent_where")
+    if changed:
+        _log_event(db, item.id, "updated", {"fields": changed})
+
     db.commit()
     db.refresh(item)
     return _to_out(db, item)
@@ -294,6 +367,13 @@ def duplicate(item_id: int, payload: schemas.ItemDuplicateIn, db: Session = Depe
                 models.ItemImage(file_path=orig_rel, thumb_path=thumb_rel, sort_order=img.sort_order)
             )
         db.add(new)
+        db.flush()  # ID holen — das duplicated-Ereignis referenziert sie
+        _log_event(
+            db,
+            new.id,
+            "duplicated",
+            {"from_item_id": src.id, "from_name": src.name},
+        )
         created.append(new)
     db.commit()
     for c in created:

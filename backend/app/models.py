@@ -2,6 +2,7 @@ import calendar
 from datetime import date, datetime, timezone
 
 from sqlalchemy import (
+    JSON,
     Column,
     Date,
     DateTime,
@@ -149,6 +150,9 @@ class Item(Base):
     attributes: Mapped[list["ItemAttribute"]] = relationship(
         back_populates="item", cascade="all, delete-orphan", order_by="ItemAttribute.sort_order"
     )
+    events: Mapped[list["ItemEvent"]] = relationship(
+        back_populates="item", cascade="all, delete-orphan"
+    )
 
     @property
     def warranty_expires(self) -> date | None:
@@ -198,3 +202,27 @@ class ItemAttribute(Base):
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
     item: Mapped["Item"] = relationship(back_populates="attributes")
+
+
+class ItemEvent(Base):
+    """Ein Ereignis im Leben eines Items (Audit-Log / Verlauf).
+
+    Entsteht beim Anlegen, Bearbeiten, Umlagern, Verleihen/Zuruecknehmen
+    und Duplizieren; die Timeline liefert GET /items/{id}/events.
+    Bei Item-Löschung verschwinden die Einträge mit (FK CASCADE).
+    """
+
+    __tablename__ = "item_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[int] = mapped_column(
+        ForeignKey("items.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    event_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    # Freies Zusatz-JSON, z. B. {"from": "...", "to": "..."} bei einer Verschiebung
+    payload: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+    item: Mapped["Item"] = relationship(back_populates="events")

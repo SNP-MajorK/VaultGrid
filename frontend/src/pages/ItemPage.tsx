@@ -1,9 +1,9 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
 import AttributeEditor, { cleanAttrs, type AttrRow } from "../AttributeEditor";
-import { fmtDate, plusMonths } from "../dates";
+import { fmtDate, fmtRelative, plusMonths } from "../dates";
 import TagInput from "../TagInput";
-import type { Furniture, Item, ItemImage, LocationTree, Slot, Tag } from "../types";
+import type { Furniture, Item, ItemEvent, ItemImage, LocationTree, Slot, Tag } from "../types";
 
 // qrcode-Bibliothek nur laden, wenn der QR-Dialog geöffnet wird
 const QrLabelModal = lazy(() => import("../QrLabel"));
@@ -32,6 +32,9 @@ export default function ItemPage({
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [rotating, setRotating] = useState<number | null>(null);
+  // Verlauf (Audit-Log): null = laedt noch, [] = leer
+  const [events, setEvents] = useState<ItemEvent[] | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
 
@@ -87,6 +90,11 @@ export default function ItemPage({
         setWarrantyMonths(it.warranty_months != null ? String(it.warranty_months) : "");
       })
       .catch((e) => setError(String(e.message ?? e)));
+    // Verlauf fresh halten — wird nach jedem Speichern mitgeladen
+    api
+      .itemEvents(itemId)
+      .then(setEvents)
+      .catch(() => setEvents([]));
   };
 
   useEffect(load, [itemId]);
@@ -502,6 +510,50 @@ export default function ItemPage({
               Löschen
             </button>
           </div>
+
+          {/* Verlauf (Audit-Log) — standardmaessig zugeklappt */}
+          <div className="mt-4 rounded-xl bg-white dark:bg-slate-900 shadow-sm">
+            <button
+              onClick={() => setShowHistory((v) => !v)}
+              className="flex w-full items-center justify-between px-4 py-3 text-sm font-semibold text-slate-700 dark:text-slate-200"
+            >
+              <span>
+                🕘 Verlauf
+                {events && events.length > 0 ? ` (${events.length})` : ""}
+              </span>
+              <span className="text-slate-400">{showHistory ? "▴" : "▾"}</span>
+            </button>
+            {showHistory && (
+              <div className="border-t border-slate-100 dark:border-slate-800 px-4 py-3">
+                {!events ? (
+                  <p className="text-sm text-slate-400">Lädt…</p>
+                ) : events.length === 0 ? (
+                  <p className="text-sm text-slate-400">Noch keine Einträge.</p>
+                ) : (
+                  <ol className="space-y-3">
+                    {events.map((ev) => (
+                      <li key={ev.id} className="flex gap-3 text-sm">
+                        <span aria-hidden className="shrink-0">
+                          {EVENT_ICON[ev.event_type] ?? "•"}
+                        </span>
+                        <span className="flex-1">
+                          <span className="text-slate-700 dark:text-slate-200">
+                            {eventText(ev)}
+                          </span>
+                          <span
+                            className="block text-xs text-slate-400"
+                            title={new Date(ev.created_at).toLocaleString("de-DE")}
+                          >
+                            {fmtRelative(ev.created_at)}
+                          </span>
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
+            )}
+          </div>
         </>
       ) : (
         <div className="mt-4 space-y-3 rounded-xl bg-white dark:bg-slate-900 p-4 shadow-sm">
@@ -896,6 +948,62 @@ function WarrantyBox({ expires }: { expires: string }) {
           ? `⚠️ Garantie läuft am ${fmtDate(expires)} ab — noch ${days} Tage`
           : `✅ Garantie bis ${fmtDate(expires)} (noch ${Math.round(days / 30)} Monate)`;
   return <div className={`mt-4 rounded-xl border p-4 text-sm font-semibold ${box}`}>{txt}</div>;
+}
+
+const EVENT_ICON: Record<string, string> = {
+  created: "🆕",
+  updated: "✏️",
+  moved: "📦",
+  lent: "⏳",
+  returned: "🏠",
+  duplicated: "📋",
+};
+
+const FIELD_LABEL: Record<string, string> = {
+  name: "Name",
+  code: "Code",
+  quantity: "Menge",
+  notes: "Notizen",
+  tags: "Tags",
+  attributes: "Attribute",
+  purchase_date: "Kaufdatum",
+  order_number: "Bestell-Nr.",
+  purchase_location: "Kaufort",
+  warranty_months: "Garantiedauer",
+  lent_to: "Verliehen an",
+  lent_where: "Wo",
+};
+
+/** Verlaufseintrag als deutschen Satz — Payload-Felder kommen aus dem Backend. */
+function eventText(ev: ItemEvent): string {
+  const p = (ev.payload ?? {}) as Record<string, unknown>;
+  switch (ev.event_type) {
+    case "created":
+      return typeof p.path === "string" && p.path ? `Erfasst · ${p.path}` : "Erfasst";
+    case "updated": {
+      const fields = Array.isArray(p.fields) ? (p.fields as string[]) : [];
+      if (!fields.length) return "Bearbeitet";
+      return `Bearbeitet: ${fields.map((f) => FIELD_LABEL[f] ?? f).join(", ")}`;
+    }
+    case "moved": {
+      const from = typeof p.from === "string" && p.from ? p.from : "—";
+      const to = typeof p.to === "string" && p.to ? p.to : "—";
+      return `Versetzt: von „${from}“ nach „${to}“`;
+    }
+    case "lent": {
+      const to = typeof p.to === "string" && p.to ? `an ${p.to}` : "in Benutzung";
+      const where = typeof p.where === "string" && p.where ? ` · ${p.where}` : "";
+      return `Verliehen ${to}${where}`;
+    }
+    case "returned":
+      return "Zurück im Haus";
+    case "duplicated":
+      return typeof p.from_name === "string" && p.from_name
+        ? `Dupliziert von „${p.from_name}“`
+        : "Dupliziert";
+    default:
+      return ev.event_type;
+  }
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {

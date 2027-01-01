@@ -15,7 +15,8 @@ import sys
 from sqlalchemy import func, select
 
 from app.database import SessionLocal
-from app.models import Furniture, Item, Location, Slot, Tag
+from app.models import Furniture, Item, ItemEvent, Location, Slot, Tag
+from app.path_utils import item_path_str
 
 
 def seed(force: bool = False) -> None:
@@ -101,6 +102,17 @@ def seed(force: bool = False) -> None:
             ),
         ]
         db.add_all(items)
+        db.commit()
+        # Verlauf: Jedes Beispiel-Item bekommt einen Anlege-Eintrag — wie der
+        # Backfill der Migration 0007 fuer Bestandsdaten.
+        for it in items:
+            db.add(
+                ItemEvent(
+                    item_id=it.id,
+                    event_type="created",
+                    payload={"path": item_path_str(db, it) or None},
+                )
+            )
         db.commit()
         print(
             "Seed-Daten angelegt:\n"

@@ -2,6 +2,7 @@ import type {
   Furniture,
   Item,
   ItemBrief,
+  ItemEvent,
   ItemImage,
   Location,
   LocationTree,
@@ -126,6 +127,8 @@ export const api = {
     request<Item[]>(`/items/${id}/duplicate`, jsonInit("POST", { count, delete_source: deleteSource })),
   // Bisher genutzte Attribut-Schluessel (Autovervollstaendigung im Attribut-Formular)
   attributeKeys: () => request<string[]>("/items/attributes/keys"),
+  // Verlauf (Audit-Log) eines Items — neuestes Ereignis zuerst
+  itemEvents: (id: number) => request<ItemEvent[]>(`/items/${id}/events`),
 
   // Tags
   tags: () => request<Tag[]>("/tags"),

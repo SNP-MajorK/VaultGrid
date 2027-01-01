@@ -357,5 +357,67 @@ c.delete(f"{V1}/items/{nt_id}")
 c.delete(f"{V1}/furniture/{nt_fur}")
 c.delete(f"{V1}/locations/{nt_loc}")
 
+# --- 25. Item-Verlauf (Audit-Log) ---
+h_loc = c.post(f"{V1}/locations", json={"name": "HistOrt"}).json()["id"]
+h_loc2 = c.post(f"{V1}/locations", json={"name": "HistOrt2"}).json()["id"]
+h_item = c.post(
+    f"{V1}/items", json={"name": "HistItem", "location_id": h_loc, "quantity": 1, "tags": []}
+).json()["id"]
+ev = c.get(f"{V1}/items/{h_item}/events").json()
+check(
+    "verlauf: neues Item hat created-Ereignis mit Pfad",
+    len(ev) == 1 and ev[0]["event_type"] == "created" and ev[0]["payload"]["path"] == "HistOrt",
+    str(ev),
+)
+c.patch(f"{V1}/items/{h_item}", json={"name": "HistItem2", "notes": "Test"})
+ev = c.get(f"{V1}/items/{h_item}/events").json()
+upd = next((e for e in ev if e["event_type"] == "updated"), None)
+check(
+    "verlauf: updated nennt die geaenderten Felder",
+    upd is not None and set(upd["payload"]["fields"]) == {"name", "notes"},
+    str(upd),
+)
+c.patch(f"{V1}/items/{h_item}", json={"location_id": h_loc2})
+ev = c.get(f"{V1}/items/{h_item}/events").json()
+mv = next((e for e in ev if e["event_type"] == "moved"), None)
+check(
+    "verlauf: moved nennt alten und neuen Pfad",
+    mv is not None and mv["payload"]["from"] == "HistOrt" and mv["payload"]["to"] == "HistOrt2",
+    str(mv),
+)
+c.patch(f"{V1}/items/{h_item}", json={"lent_to": "Max", "lent_where": "Baustelle"})
+ev = c.get(f"{V1}/items/{h_item}/events").json()
+le = next((e for e in ev if e["event_type"] == "lent"), None)
+check(
+    "verlauf: lent nennt Person und Ort",
+    le is not None and le["payload"]["to"] == "Max" and le["payload"]["where"] == "Baustelle",
+    str(le),
+)
+c.patch(f"{V1}/items/{h_item}", json={"clear_lent": True})
+ev = c.get(f"{V1}/items/{h_item}/events").json()
+check(
+    "verlauf: returned nach Zuruecknehmen",
+    any(e["event_type"] == "returned" for e in ev),
+    str(ev),
+)
+copies = c.post(f"{V1}/items/{h_item}/duplicate", json={"count": 2}).json()
+cev = c.get(f"{V1}/items/{copies[0]['id']}/events").json()
+check(
+    "verlauf: Duplikat traegt duplicated-Ereignis",
+    len(cev) == 1 and cev[0]["event_type"] == "duplicated" and cev[0]["payload"]["from_name"] == "HistItem2",
+    str(cev),
+)
+seed = c.get(f"{V1}/search", params={"q": "Lego Set 75192"}).json()["results"][0]["id"]
+sev = c.get(f"{V1}/items/{seed}/events").json()
+check(
+    "verlauf: Bestandsitem hat Backfill-created-Ereignis",
+    any(e["event_type"] == "created" for e in sev),
+    str(sev),
+)
+for cid in (copies[0]["id"], copies[1]["id"], h_item):
+    c.delete(f"{V1}/items/{cid}")
+c.delete(f"{V1}/locations/{h_loc2}")
+c.delete(f"{V1}/locations/{h_loc}")
+
 print(f"\n{ok} PASS / {fail} FAIL")
 sys.exit(1 if fail else 0)

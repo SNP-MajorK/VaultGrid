@@ -176,6 +176,15 @@ class ItemAttributeOut(BaseModel):
     value: str
 
 
+class ItemEventOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    item_id: int
+    event_type: str
+    payload: dict | None = None
+    created_at: datetime
+
+
 class ItemBase(BaseModel):
     name: str = Field(min_length=1, max_length=300)
     code: str | None = Field(default=None, max_length=100)
