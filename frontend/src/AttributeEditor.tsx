@@ -30,6 +30,11 @@ export default function AttributeEditor({
   const listId = useId();
   const set = (i: number, patch: Partial<AttrRow>) =>
     onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  // Halb gefuellte Zeilen (nur Schluessel oder nur Wert) verwirft cleanAttrs
+  // beim Speichern — das muss sichtbar sein, sonst wirkt es wie Datenverlust.
+  const incomplete = rows.filter(
+    (r) => (r.key.trim() && !r.value.trim()) || (!r.key.trim() && r.value.trim()),
+  ).length;
 
   return (
     <div className="space-y-2">
@@ -73,6 +78,12 @@ export default function AttributeEditor({
       >
         + Attributzeile
       </button>
+      {incomplete > 0 && (
+        <p className="text-xs font-medium text-amber-600 dark:text-amber-400">
+          ⚠️ {incomplete} {incomplete === 1 ? "Zeile" : "Zeilen"} ohne Schlüssel oder Wert — beim Speichern
+          nicht übernommen. Bitte beide Felder ausfüllen oder die Zeile entfernen.
+        </p>
+      )}
     </div>
   );
 }
