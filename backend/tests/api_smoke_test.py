@@ -298,5 +298,64 @@ check("loeschschutz: leerer Oberort laesst sich loeschen", empty_parent.status_c
 c.delete(f"{V1}/furniture/{sg_fur}")
 c.delete(f"{V1}/locations/{other_loc}")
 
+# --- 24. Item-Attribute (Schluessel-Wert-Paare, z. B. Netzteile) ---
+nt_loc = c.post(f"{V1}/locations", json={"name": "AttrOrt"}).json()["id"]
+nt_fur = c.post(f"{V1}/furniture", json={"location_id": nt_loc, "name": "AttrRegal"}).json()["id"]
+nt_slot = c.post(f"{V1}/slots", json={"furniture_id": nt_fur, "name": "AttrFach"}).json()["id"]
+r = c.post(
+    f"{V1}/items",
+    json={
+        "name": "Graues Netzteil",
+        "quantity": 1,
+        "slot_id": nt_slot,
+        "tags": [],
+        "attributes": [
+            {"key": "Spannung", "value": "12 V"},
+            {"key": "Stromstaerke", "value": "2 A"},
+            {"key": "Polaritaet", "value": "Mitte positiv"},
+            {"key": "   ", "value": "Leerzeile wird ignoriert"},
+        ],
+    },
+)
+check("create item mit Attributen (Leerzeile ignoriert)", r.status_code == 201 and len(r.json()["attributes"]) == 3, r.text)
+nt_id = r.json()["id"]
+check(
+    "Attribute in Formularreihenfolge zurueckgegeben",
+    [a["key"] for a in r.json()["attributes"]] == ["Spannung", "Stromstaerke", "Polaritaet"],
+    str(r.json()["attributes"]),
+)
+r = c.get(f"{V1}/items/attributes/keys")
+check("attribut-keys liefert genutzte Schluessel", r.status_code == 200 and "Spannung" in r.json(), r.text)
+r = c.get(f"{V1}/search", params={"q": "12V"})
+names = [i["name"] for i in r.json()["results"]]
+check("suche findet Attributwert '12 V' bei Query '12V'", "Graues Netzteil" in names, str(names))
+r = c.get(f"{V1}/search", params={"q": "polaritaet"})
+names = [i["name"] for i in r.json()["results"]]
+check("suche findet Attribut-Schluessel", "Graues Netzteil" in names, str(names))
+r = c.get(f"{V1}/search/places", params={"q": "12V"})
+check(
+    "orte-suche findet Attributwert",
+    r.status_code == 200 and any("AttrRegal" in p["path_str"] for p in r.json()["results"]),
+    r.text,
+)
+r = c.get(f"{V1}/export/json")
+exp = [i for i in r.json()["items"] if i["id"] == nt_id]
+check(
+    "export enthaelt Attribute",
+    exp and [a["key"] for a in exp[0]["attributes"]] == ["Spannung", "Stromstaerke", "Polaritaet"],
+    str(exp[0]["attributes"]) if exp else "item fehlt",
+)
+r = c.patch(f"{V1}/items/{nt_id}", json={"attributes": [{"key": "Ausgangsspannung", "value": "24 V"}]})
+check(
+    "update ersetzt Attribute komplett",
+    r.status_code == 200
+    and len(r.json()["attributes"]) == 1
+    and r.json()["attributes"][0]["key"] == "Ausgangsspannung",
+    r.text,
+)
+c.delete(f"{V1}/items/{nt_id}")
+c.delete(f"{V1}/furniture/{nt_fur}")
+c.delete(f"{V1}/locations/{nt_loc}")
+
 print(f"\n{ok} PASS / {fail} FAIL")
 sys.exit(1 if fail else 0)

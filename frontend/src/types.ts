@@ -42,6 +42,12 @@ export interface ItemImage {
   thumb_url: string;
 }
 
+export interface ItemAttribute {
+  id: number;
+  key: string;
+  value: string;
+}
+
 export interface Item {
   id: number;
   name: string;
@@ -56,6 +62,7 @@ export interface Item {
   lent_where: string | null;
   lent_at: string | null;
   tags: string[];
+  attributes: ItemAttribute[];
   path: string[];
   path_str: string;
   images: ItemImage[];

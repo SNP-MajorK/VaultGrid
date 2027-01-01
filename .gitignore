@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 .venv*/
 test_vg.db
+test_attr.db
 dev.db
 test_uploads/
 uploads/

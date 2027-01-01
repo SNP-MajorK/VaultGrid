@@ -18,7 +18,11 @@ def export_json(db: Session = Depends(get_db)):
     tags = db.scalars(select(models.Tag).order_by(models.Tag.id)).all()
     items = db.scalars(
         select(models.Item)
-        .options(selectinload(models.Item.tags), selectinload(models.Item.images))
+        .options(
+            selectinload(models.Item.tags),
+            selectinload(models.Item.images),
+            selectinload(models.Item.attributes),
+        )
         .order_by(models.Item.id)
     ).all()
 
@@ -69,6 +73,7 @@ def export_json(db: Session = Depends(get_db)):
                     "created_at": i.created_at.isoformat() if i.created_at else None,
                     "updated_at": i.updated_at.isoformat() if i.updated_at else None,
                     "tags": sorted(t.name for t in i.tags),
+                    "attributes": [{"key": a.key, "value": a.value} for a in i.attributes],
                     "path": item_path_segments(db, i),
                     "images": [
                         {

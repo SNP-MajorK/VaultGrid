@@ -134,6 +134,9 @@ class Item(Base):
     images: Mapped[list["ItemImage"]] = relationship(
         back_populates="item", cascade="all, delete-orphan", order_by="ItemImage.sort_order"
     )
+    attributes: Mapped[list["ItemAttribute"]] = relationship(
+        back_populates="item", cascade="all, delete-orphan", order_by="ItemAttribute.sort_order"
+    )
 
 
 class ItemImage(Base):
@@ -150,4 +153,20 @@ class ItemImage(Base):
         DateTime(timezone=True), nullable=False, default=utcnow
     )
 
-    item: Mapped[Item] = relationship(back_populates="images")
+    item: Mapped["Item"] = relationship(back_populates="images")
+
+
+class ItemAttribute(Base):
+    """Flexibles Schluessel-Wert-Paar pro Item (z. B. Spannung / Staerke bei Netzteilen)."""
+
+    __tablename__ = "item_attributes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[int] = mapped_column(
+        ForeignKey("items.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    key: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    value: Mapped[str] = mapped_column(String(300), nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    item: Mapped["Item"] = relationship(back_populates="attributes")

@@ -156,6 +156,18 @@ class ImageOut(BaseModel):
 # ---------- Items ----------
 
 
+class ItemAttributeIn(BaseModel):
+    key: str = Field(min_length=1, max_length=100)
+    value: str = Field(min_length=1, max_length=300)
+
+
+class ItemAttributeOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    key: str
+    value: str
+
+
 class ItemBase(BaseModel):
     name: str = Field(min_length=1, max_length=300)
     code: str | None = Field(default=None, max_length=100)
@@ -164,6 +176,7 @@ class ItemBase(BaseModel):
     location_id: int | None = None
     slot_id: int | None = None
     tags: list[str] = []
+    attributes: list[ItemAttributeIn] = []
 
 
 class ItemCreate(ItemBase):
@@ -178,6 +191,7 @@ class ItemUpdate(BaseModel):
     location_id: int | None = None
     slot_id: int | None = None
     tags: list[str] | None = None
+    attributes: list[ItemAttributeIn] | None = None
     lent_to: str | None = Field(default=None, max_length=200)
     lent_where: str | None = Field(default=None, max_length=300)
     clear_lent: bool = False
@@ -201,6 +215,7 @@ class ItemOut(BaseModel):
     path: list[str] = []
     path_str: str = ""
     images: list[ImageOut] = []
+    attributes: list[ItemAttributeOut] = []
 
     @field_validator("tags", mode="before")
     @classmethod

@@ -25,9 +25,24 @@ def _resolve_tags(db: Session, names: list[str]) -> list[models.Tag]:
     return tags
 
 
+def _build_attributes(rows: list[schemas.ItemAttributeIn]) -> list[models.ItemAttribute]:
+    """Aus Schluessel-Wert-Paaren werden ItemAttribute; leere Zeilen werden
+    uebersprungen, die Formularreihenfolge bleibt erhalten (sort_order)."""
+    attrs: list[models.ItemAttribute] = []
+    for i, r in enumerate(rows or []):
+        k, v = r.key.strip(), r.value.strip()
+        if k and v:
+            attrs.append(models.ItemAttribute(key=k, value=v, sort_order=i))
+    return attrs
+
+
 def _get(db: Session, item_id: int) -> models.Item:
     item = db.scalar(
-        select(models.Item).options(selectinload(models.Item.tags), selectinload(models.Item.images)).where(models.Item.id == item_id)
+        select(models.Item).options(
+            selectinload(models.Item.tags),
+            selectinload(models.Item.images),
+            selectinload(models.Item.attributes),
+        ).where(models.Item.id == item_id)
     )
     if not item:
         raise HTTPException(404, "Item nicht gefunden")
@@ -81,6 +96,7 @@ def create(payload: schemas.ItemCreate, db: Session = Depends(get_db)):
         slot_id=payload.slot_id,
     )
     item.tags = _resolve_tags(db, payload.tags)
+    item.attributes = _build_attributes(payload.attributes)
     db.add(item)
     db.commit()
     db.refresh(item)
@@ -95,7 +111,11 @@ def list_all(
     limit: int = 500,
     db: Session = Depends(get_db),
 ):
-    q = select(models.Item).options(selectinload(models.Item.tags), selectinload(models.Item.images))
+    q = select(models.Item).options(
+        selectinload(models.Item.tags),
+        selectinload(models.Item.images),
+        selectinload(models.Item.attributes),
+    )
     if slot_id is not None:
         q = q.where(models.Item.slot_id == slot_id)
     if location_id is not None:
@@ -104,6 +124,19 @@ def list_all(
         q = q.join(models.item_tags).join(models.Tag).where(models.Tag.name == tag.strip().lower())
     rows = db.scalars(q.order_by(models.Item.name).limit(min(limit, 2000))).all()
     return [_to_out(db, it) for it in rows]
+
+
+@router.get("/attributes/keys", response_model=list[str])
+def attribute_keys(db: Session = Depends(get_db)) -> list[str]:
+    """Alle bisher genutzten Attribut-Schluessel (nach Nutzung absteigend) —
+    fuer die Autovervollstaendigung im Attribut-Formular."""
+    rows = db.execute(
+        select(models.ItemAttribute.key, func.count().label("n"))
+        .group_by(models.ItemAttribute.key)
+        .order_by(func.count().desc(), models.ItemAttribute.key)
+        .limit(50)
+    ).all()
+    return [r[0] for r in rows]
 
 
 @router.get("/lent", response_model=list[schemas.ItemBrief])
@@ -131,6 +164,7 @@ def update(item_id: int, payload: schemas.ItemUpdate, db: Session = Depends(get_
     item = _get(db, item_id)
     data = payload.model_dump(exclude_unset=True)
     tags = data.pop("tags", None)
+    attributes = data.pop("attributes", None)  # typisiert ueber payload.attributes
     clear_lent = data.pop("clear_lent", False)
     if "location_id" in data or "slot_id" in data:
         new_slot = data.get("slot_id", item.slot_id)
@@ -152,6 +186,8 @@ def update(item_id: int, payload: schemas.ItemUpdate, db: Session = Depends(get_
         item.lent_at = models.utcnow()
     if tags is not None:
         item.tags = _resolve_tags(db, tags)
+    if attributes is not None:
+        item.attributes = _build_attributes(payload.attributes)
     db.commit()
     db.refresh(item)
     return _to_out(db, item)

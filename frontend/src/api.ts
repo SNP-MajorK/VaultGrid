@@ -112,10 +112,13 @@ export const api = {
     location_id?: number | null;
     slot_id?: number | null;
     tags: string[];
+    attributes?: { key: string; value: string }[];
   }) => request<Item>("/items", jsonInit("POST", p)),
   updateItem: (id: number, p: Record<string, unknown>) =>
     request<Item>(`/items/${id}`, jsonInit("PATCH", p)),
   deleteItem: (id: number) => request<void>(`/items/${id}`, { method: "DELETE" }),
+  // Bisher genutzte Attribut-Schluessel (Autovervollstaendigung im Attribut-Formular)
+  attributeKeys: () => request<string[]>("/items/attributes/keys"),
 
   // Tags
   tags: () => request<Tag[]>("/tags"),

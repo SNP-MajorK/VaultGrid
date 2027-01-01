@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
+import AttributeEditor, { cleanAttrs, type AttrRow } from "../AttributeEditor";
 import type { Furniture, Item, LocationTree, Slot, Tag } from "../types";
 
 export interface CapturePreset {
@@ -32,6 +33,9 @@ export default function CapturePage({
   const [tagList, setTagList] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState("");
   const [allTags, setAllTags] = useState<Tag[]>([]);
+  const [attrs, setAttrs] = useState<AttrRow[]>([]);
+  const [attrKeys, setAttrKeys] = useState<string[]>([]);
+  const [showAttrs, setShowAttrs] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [place, setPlace] = useState<PlaceChoice | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -69,6 +73,7 @@ export default function CapturePage({
 
   useEffect(() => {
     api.tags().then(setAllTags).catch(() => {});
+    api.attributeKeys().then(setAttrKeys).catch(() => {});
   }, []);
 
   const previewUrls = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
@@ -87,6 +92,8 @@ export default function CapturePage({
     setNotes("");
     setTagList([]);
     setTagInput("");
+    setAttrs([]);
+    setShowAttrs(false);
     setFiles([]);
     setCreated(null);
     setError(null);
@@ -107,6 +114,7 @@ export default function CapturePage({
         location_id: place.kind === "location" ? place.id : null,
         slot_id: place.kind === "slot" ? place.id : null,
         tags: tagList,
+        attributes: cleanAttrs(attrs),
       });
       if (files.length > 0) {
         try {
@@ -202,6 +210,26 @@ export default function CapturePage({
         <div>
           <label className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">Notizen</label>
           <textarea className={inputCls} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        </div>
+
+        {/* Attribute (technische Daten), eingeklappt */}
+        <div>
+          <button
+            onClick={() => setShowAttrs((v) => !v)}
+            className="flex w-full items-center justify-between rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-left text-sm font-medium text-slate-600 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-300"
+          >
+            <span>
+              🔧 Technische Daten
+              {attrs.filter((a) => a.key.trim() && a.value.trim()).length > 0 &&
+                ` (${attrs.filter((a) => a.key.trim() && a.value.trim()).length})`}
+            </span>
+            <span>{showAttrs ? "▾" : "▸"}</span>
+          </button>
+          {showAttrs && (
+            <div className="mt-2">
+              <AttributeEditor rows={attrs} onChange={setAttrs} suggestions={attrKeys} />
+            </div>
+          )}
         </div>
 
         {/* Ort */}

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
+import AttributeEditor, { cleanAttrs, type AttrRow } from "../AttributeEditor";
 import type { Furniture, Item, ItemImage, LocationTree, Slot } from "../types";
 
 // qrcode-Bibliothek nur laden, wenn der QR-Dialog geöffnet wird
@@ -29,6 +30,8 @@ export default function ItemPage({
   const [quantity, setQuantity] = useState(1);
   const [notes, setNotes] = useState("");
   const [tagsText, setTagsText] = useState("");
+  const [attrs, setAttrs] = useState<AttrRow[]>([]);
+  const [attrKeys, setAttrKeys] = useState<string[]>([]);
   const [lent, setLent] = useState(false);
   const [lentTo, setLentTo] = useState("");
   const [lentWhere, setLentWhere] = useState("");
@@ -51,6 +54,7 @@ export default function ItemPage({
         setQuantity(it.quantity);
         setNotes(it.notes ?? "");
         setTagsText(it.tags.join(", "));
+        setAttrs(it.attributes.map((a) => ({ key: a.key, value: a.value })));
         setLent(!!it.lent_at);
         setLentTo(it.lent_to ?? "");
         setLentWhere(it.lent_where ?? "");
@@ -77,6 +81,7 @@ export default function ItemPage({
         .catch(() => {});
     }
     if (tree == null) api.locationTree().then(setTree).catch(() => {});
+    api.attributeKeys().then(setAttrKeys).catch(() => {});
     setEditing(true);
   };
 
@@ -122,6 +127,7 @@ export default function ItemPage({
         quantity,
         notes: notes || null,
         tags: tagsText.split(",").map((t) => t.trim()).filter(Boolean),
+        attributes: cleanAttrs(attrs),
       };
       if (selSlot != null) {
         payload.slot_id = selSlot; // Backend zieht den Ort automatisch mit nach
@@ -296,6 +302,9 @@ export default function ItemPage({
             <Row label="Menge" value={String(item.quantity)} />
             {item.notes && <Row label="Notizen" value={item.notes} />}
             {item.tags.length > 0 && <Row label="Tags" value={item.tags.map((t) => `#${t}`).join(" ")} />}
+            {item.attributes.map((a) => (
+              <Row key={a.id} label={a.key} value={a.value} />
+            ))}
             <Row label="Erfasst" value={new Date(item.created_at).toLocaleString("de-DE")} />
           </dl>
           <div className="mt-4 flex gap-3">
@@ -397,6 +406,16 @@ export default function ItemPage({
           <Field label="Tags (Komma-getrennt)">
             <input className={inputCls} value={tagsText} onChange={(e) => setTagsText(e.target.value)} />
           </Field>
+
+          <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3">
+            <p className="mb-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
+              🔧 Attribute{" "}
+              <span className="font-normal text-slate-500 dark:text-slate-400">
+                · z. B. Spannung, Stromstärke, Stecker
+              </span>
+            </p>
+            <AttributeEditor rows={attrs} onChange={setAttrs} suggestions={attrKeys} />
+          </div>
 
           <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3">
             <label className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">

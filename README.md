@@ -34,7 +34,7 @@ VaultGrid/
 ├── backend/
 │   ├── app/                # FastAPI-App (Router: locations, furniture, slots,
 │   │   │                   #   items, tags, images, search, export)
-│   │   ├── models.py       # Datenmodell (Orte-Baum, Möbel, Slots, Items, Tags, Bilder)
+│   │   ├── models.py       # Datenmodell (Orte-Baum, Möbel, Slots, Items, Tags, Attribute, Bilder)
 │   │   └── thumbnails.py   # Bild-Upload -> Original + WebP-Daumen (max 400 px)
 │   ├── alembic/            # Migrationen (0001_initial)
 │   ├── seed.py             # Beispiel-Daten (CLI: python seed.py [--force])
@@ -44,7 +44,8 @@ VaultGrid/
 
 ## API-Kernpunkte
 
-- `GET /api/v1/search?q=` — sucht in Item-Name/-Code/-Notizen, Tags **und** dem
+- `GET /api/v1/search?q=` — sucht in Item-Name/-Code/-Notizen, Tags, **Attributen**
+  (Schlüssel und Wert, Leerzeichen egal) **und** dem
   vollständigen Ortspfad (Treffer wie „Schublade 3“ oder „Keller“ finden alle Items darin).
   Liefert Breadcrumb-Pfad + erstes Thumbnail. Optional `&tag=` zum Filtern.
 - `GET /api/v1/search/all?q=` — dieselbe Suche kombiniert: Items **und** Lagerorte in
@@ -57,7 +58,7 @@ VaultGrid/
   max 10 Dateien), legt WebP-Thumbnails (max 400 px) unter `UPLOAD_DIR` ab.
   Originale werden auf max. 2048 px (lange Kante, per `ORIG_MAX_SIZE` einstellbar)
   verkleinert und als JPEG (Qualität 85) gespeichert; animierte GIFs bleiben unverändert.
-- `GET /api/v1/export/json` — Vollexport (Orte, Möbel, Slots, Items inkl. Pfade, Tags, Bilder-Metadaten).
+- `GET /api/v1/export/json` — Vollexport (Orte, Möbel, Slots, Items inkl. Pfade, Tags, Attribute, Bilder-Metadaten).
 - Löschschutz: Orte/Möbel/Fächer mit Items darin lassen sich nicht löschen (HTTP 409).
   Bei Orten zählt der ganze Teilbaum (Unterorte, deren Möbel und Fächer).
 - Invariante: `Item.location_id` ist immer der Ort des Fachs (bzw. des direkten Ortes);
@@ -86,6 +87,20 @@ Jedes Item kann als **verliehen** oder **in Benutzung** markiert werden — mit 
 - In **Einstellungen (⚙️)** listet der Abschnitt **„⏳ Außer Haus“** alles, was gerade unterwegs ist — inklusive „gehört nach“-Heimweg. Tippen öffnet das Item.
 
 Der Status ist Teil des JSON-Backups (`/api/v1/export/json`).
+
+## 🔧 Attribute (technische Daten)
+
+Jedes Item kann beliebige **Schlüssel-Wert-Paare** bekommen — z. B. für eine Netzteile-Kiste:
+`Spannung: 12 V`, `Stromstärke: 2 A`, `Stecker: 5,5×2,1 mm`, `Polarität: Mitte positiv`.
+
+- Bei der Erfassung (📸 + Neu → **🔧 Technische Daten**) und beim Bearbeiten als
+  Attributzeilen pflegbar; das Schlüsselfeld schlägt bereits benutzte Schlüssel vor
+  (Autovervollständigung), damit die Begriffe einheitlich bleiben.
+- Erscheinen auf der Item-Seite und im JSON-Backup.
+- **Die Suche durchsucht Attribute**: „12V“ findet ein Item mit `Spannung: 12 V`
+  (Leerzeichen egal); der Abschnitt „📍 Lagerorte mit passenden Objekten“ findet
+  ebenso die Orte, in denen dazu passende Gegenstände liegen.
+- API: `GET /api/v1/items/attributes/keys` (bisher genutzte Schlüssel).
 
 ## 🖨️ Etiketten drucken (Dymo LabelWriter)
 

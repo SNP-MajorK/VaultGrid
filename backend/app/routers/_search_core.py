@@ -6,7 +6,7 @@ für Haushaltsgröße problemlos) und übersetzt Orts-Treffer (z. B.
 „Schublade 3“, „Keller“, „BOX-K-04“) in ID-Mengen für die SQL-Abfrage.
 """
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .. import models, schemas
@@ -111,6 +111,18 @@ def _brief(item: models.Item, path_str: str) -> schemas.ItemBrief:
     return out
 
 
+def _attr_item_ids(like: str):
+    """Item-IDs, deren Attribut-Schluessel oder -Wert dem Suchtext entsprechen.
+    Werte werden zusaetzlich ohne Leerzeichen verglichen, damit "12V" auch
+    "12 V" findet (und umgekehrt)."""
+    return select(models.ItemAttribute.item_id).where(
+        or_(
+            models.ItemAttribute.key.ilike(like),
+            func.replace(models.ItemAttribute.value, " ", "").ilike(like.replace(" ", "")),
+        )
+    )
+
+
 def search_items(
     db: Session,
     q: str,
@@ -140,6 +152,7 @@ def search_items(
                 models.Item.code.ilike(like),
                 models.Item.notes.ilike(like),
                 models.Item.tags.any(models.Tag.name.ilike(like)),
+                models.Item.id.in_(_attr_item_ids(like)),
                 models.Item.slot_id.in_(slot_ids) if slot_ids else False,
                 models.Item.location_id.in_(loc_ids) if loc_ids else False,
             )
@@ -183,6 +196,7 @@ def search_places(
             models.Item.code.ilike(like),
             models.Item.notes.ilike(like),
             models.Item.tags.any(models.Tag.name.ilike(like)),
+            models.Item.id.in_(_attr_item_ids(like)),
         )
     ).limit(1000)
 
