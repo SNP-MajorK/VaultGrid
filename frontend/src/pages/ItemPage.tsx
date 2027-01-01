@@ -25,6 +25,7 @@ export default function ItemPage({
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const galleryRef = useRef<HTMLInputElement>(null);
 
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
@@ -209,6 +210,7 @@ export default function ItemPage({
     } finally {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = "";
+      if (galleryRef.current) galleryRef.current.value = "";
     }
   };
 
@@ -271,30 +273,51 @@ export default function ItemPage({
             </button>
           </div>
         ))}
-        <button
-          onClick={() => fileRef.current?.click()}
-          disabled={uploading}
-          className="flex h-28 w-28 shrink-0 flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-slate-300 text-sm text-slate-500 dark:border-slate-600 dark:text-slate-400 disabled:opacity-50"
-          title="Foto hinzufügen (Kamera oder Galerie)"
-        >
-          {uploading ? (
-            <>
-              <span className="text-2xl">⏳</span>
-              <span className="text-xs">Lade hoch …</span>
-            </>
-          ) : (
-            <>
-              <span className="text-2xl">📷</span>
-              <span className="text-xs">Foto hinzufügen</span>
-            </>
-          )}
-        </button>
+        <div className="flex h-28 w-28 shrink-0 flex-col gap-1">
+          <button
+            onClick={() => fileRef.current?.click()}
+            disabled={uploading}
+            className="flex flex-1 flex-col items-center justify-center gap-0.5 rounded-lg border-2 border-dashed border-slate-300 text-xs text-slate-500 dark:border-slate-600 dark:text-slate-400 disabled:opacity-50"
+            title="Foto mit der Kamera aufnehmen"
+          >
+            {uploading ? (
+              <>
+                <span className="text-xl">⏳</span>
+                <span>Lade hoch …</span>
+              </>
+            ) : (
+              <>
+                <span className="text-xl">📷</span>
+                <span>Kamera</span>
+              </>
+            )}
+          </button>
+          {/* Galerie statt reiner Kamera: ohne capture-Attribut, sonst
+              oeffnet sich auf dem Handy immer nur die Kamera */}
+          <button
+            onClick={() => galleryRef.current?.click()}
+            disabled={uploading}
+            className="flex flex-1 flex-col items-center justify-center gap-0.5 rounded-lg border-2 border-dashed border-slate-300 text-xs text-slate-500 dark:border-slate-600 dark:text-slate-400 disabled:opacity-50"
+            title="Foto aus der Galerie auswählen"
+          >
+            <span className="text-xl">🖼️</span>
+            <span>Galerie</span>
+          </button>
+        </div>
       </div>
       <input
         ref={fileRef}
         type="file"
         accept="image/*"
         capture="environment"
+        multiple
+        className="hidden"
+        onChange={(e) => addPhotos(e.target.files)}
+      />
+      <input
+        ref={galleryRef}
+        type="file"
+        accept="image/*"
         multiple
         className="hidden"
         onChange={(e) => addPhotos(e.target.files)}

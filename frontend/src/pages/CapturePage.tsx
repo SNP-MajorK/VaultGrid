@@ -45,6 +45,7 @@ export default function CapturePage({
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<Item | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const galleryInput = useRef<HTMLInputElement>(null);
 
   const [tree, refreshTree] = useTree();
 
@@ -107,6 +108,7 @@ export default function CapturePage({
     setError(null);
     setPlace(keepPlace);
     if (fileInput.current) fileInput.current.value = "";
+    if (galleryInput.current) galleryInput.current.value = "";
   };
 
   const submit = async () => {
@@ -181,12 +183,36 @@ export default function CapturePage({
         className="hidden"
         onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
       />
-      <button
-        onClick={() => fileInput.current?.click()}
-        className="w-full rounded-xl border-2 border-dashed border-vault-700 dark:border-sky-500 bg-white dark:bg-slate-900 py-5 text-vault-700 dark:text-sky-300"
-      >
-        📸 {files.length > 0 ? `${files.length} Foto(s) ausgewählt` : "Foto machen / auswählen"}
-      </button>
+      {/* Galerie-Auswahl: ohne capture, damit der Browser den Datei-
+         Picker/ die Galerie anbietet (capture="environment" erzwingt
+          auf Handys die reine Kamera) */}
+      <input
+        ref={galleryInput}
+        type="file"
+        accept="image/*"
+        multiple
+        className="hidden"
+        onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
+      />
+      <div className="flex gap-2">
+        <button
+          onClick={() => fileInput.current?.click()}
+          className="flex-1 rounded-xl border-2 border-dashed border-vault-700 dark:border-sky-500 bg-white dark:bg-slate-900 py-5 text-vault-700 dark:text-sky-300"
+        >
+          📷 Foto aufnehmen
+        </button>
+        <button
+          onClick={() => galleryInput.current?.click()}
+          className="flex-1 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 py-5 text-slate-600 dark:text-slate-300"
+        >
+          🖼️ Aus Galerie
+        </button>
+      </div>
+      {files.length > 0 && (
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          {files.length} Foto(s) ausgewählt
+        </p>
+      )}
       {previewUrls.length > 0 && (
         <div className="mt-2 flex gap-2 overflow-x-auto">
           {previewUrls.map((u) => (

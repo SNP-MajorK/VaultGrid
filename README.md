@@ -146,6 +146,10 @@ Nicht alles gehört in ein Fach: Kartons, Kisten oder Geräte stehen oft einfach
 - **Pflicht nur eins:** Ein Gegenstand braucht genau einen Aufbewahrungsort — Fach (`slot_id`), direkt am Möbel (`furniture_id`) oder direkt am Ort (`location_id`). Der Raum wird in allen Fällen automatisch gesetzt.
 - **Suche & Zählung:** Die Suche zeigt solche Gegenstände mit Pfad „Ort > Möbel“ und gruppiert sie unter ihrem Möbel; die Item-Zählung eines Möbels und sein Löschschutz berücksichtigen sie mit.
 
+## 📸 Foto: Kamera oder Galerie
+
+Beim Erfassen und beim Hinzufügen zu einem Gegenstand gibt es getrennte Auslöser: **„📷 Foto aufnehmen"** öffnet direkt die Kamera (`capture="environment"`), **„🖼️ Aus Galerie"** öffnet die Dateien-/Galerie-Auswahl des Betriebssystems. Ein einziger Button hat beides vermischt — auf dem Handy (Chrome) erzwang `capture` aber stets die reine Kamera, sodass die Galerie nicht erreichbar war. Jetzt wählt der Nutzer bewusst.
+
 ## ⚡ Performance
 
 Die App ist auf schlanke Ladezeiten auf dem Pi ausgelegt:
