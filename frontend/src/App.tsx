@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import CapturePage, { type CapturePreset } from "./pages/CapturePage";
+import DashboardPage from "./pages/DashboardPage";
 import ItemPage from "./pages/ItemPage";
 import PlacesPage from "./pages/PlacesPage";
 import SearchPage from "./pages/SearchPage";
@@ -7,7 +8,7 @@ import { parseEntityHash } from "./qrUtils";
 
 type PlacesDeepLink = { kind: "f" | "s" | "l"; id: number };
 
-type Tab = "search" | "capture" | "places";
+type Tab = "dashboard" | "search" | "capture" | "places";
 
 function useTheme() {
   const [dark, setDark] = useState(
@@ -63,6 +64,7 @@ export default function App() {
   }, [applyHash]);
 
   const tabs: { key: Tab; label: string; icon: string }[] = [
+    { key: "dashboard", label: "Übersicht", icon: "🏠" },
     { key: "search", label: "Suchen", icon: "🔍" },
     { key: "capture", label: "+ Neu", icon: "📸" },
     { key: "places", label: "Einstellungen", icon: "⚙️" },
@@ -98,6 +100,8 @@ export default function App() {
             onOpen={openItem}
             openPlaces={openPlaces}
           />
+        ) : tab === "dashboard" ? (
+          <DashboardPage openItem={openItem} />
         ) : tab === "search" ? (
           <SearchPage openItem={openItem} openPlaces={openPlaces} />
         ) : tab === "capture" ? (

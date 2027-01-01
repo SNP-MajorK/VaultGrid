@@ -1,4 +1,5 @@
 import type {
+  DashboardResult,
   Furniture,
   ImportResult,
   Item,
@@ -168,4 +169,7 @@ export const api = {
   // Sicherung: JSON-Export und Restore (Voll-Ersatz des Inventars!)
   exportJson: () => request<Record<string, unknown>>("/export/json"),
   importJson: (data: unknown) => request<ImportResult>("/import/json", jsonInit("POST", data)),
+
+  // Dashboard: Uebersicht ueber Garantie, Verleih, Neu-Erfassungen, fehlende Fotos
+  dashboard: () => request<DashboardResult>("/dashboard"),
 };

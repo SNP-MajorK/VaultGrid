@@ -69,6 +69,31 @@ export interface ImportResult {
   pre_restore_backup: string;
 }
 
+/** Ein Item im Dashboard — Verweis auf die Item-Seite plus Kontext. */
+export interface DashboardEntry {
+  id: number;
+  name: string;
+  path: string;
+  thumb_url: string | null;
+  /** Nur Garantie-Karten: Ablaufdatum (ISO). */
+  expires?: string | null;
+  /** Nur Verleih-Karte: an wen / wohin. */
+  lent_to?: string | null;
+  lent_where?: string | null;
+  /** Nur "zuletzt erfasst": Erfassungszeitpunkt (ISO). */
+  created_at?: string | null;
+}
+
+/** Antwort von GET /dashboard — vier Karten. */
+export interface DashboardResult {
+  warranty_expired: DashboardEntry[];
+  warranty_soon: DashboardEntry[];
+  lent: DashboardEntry[];
+  recent: DashboardEntry[];
+  no_photo_count: number;
+  no_photo_items: DashboardEntry[];
+}
+
 export interface Item {
   id: number;
   name: string;

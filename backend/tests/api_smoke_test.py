@@ -491,5 +491,58 @@ r = c.post(f"{V1}/import/json", json={
 check("import: fremdes Format abgelehnt", r.status_code == 400)
 check("import: Ablehnung laesst Daten unangetastet", c.get(f"{V1}/items/1").status_code == 200)
 
+# ---- 27. Dashboard (Uebersicht) --------------------------------------------
+print("\n27. Dashboard (Uebersicht)")
+from datetime import date as _date, timedelta as _td
+
+r = c.get(f"{V1}/dashboard")
+check("dashboard: liefert JSON", r.status_code == 200, r.text[:120])
+dash = r.json()
+check(
+    "dashboard: alle Schluessel vorhanden",
+    all(k in dash for k in ("warranty_expired", "warranty_soon", "lent", "recent", "no_photo_count", "no_photo_items")),
+)
+
+# Items fuer die vier Karten anlegen
+dash_loc = c.post(f"{V1}/locations", json={"name": "Dash-Ort"}).json()["id"]
+today = _date.today()
+dash_ids = {}
+dash_ids["abgelaufen"] = c.post(f"{V1}/items", json={
+    "name": "Dash-Abgelaufen", "location_id": dash_loc, "quantity": 1, "tags": [],
+    "purchase_date": (today - _td(days=800)).isoformat(), "warranty_months": 12,
+}).json()["id"]
+dash_ids["bald"] = c.post(f"{V1}/items", json={
+    "name": "Dash-Bald", "location_id": dash_loc, "quantity": 1, "tags": [],
+    "purchase_date": (today - _td(days=330)).isoformat(), "warranty_months": 12,
+}).json()["id"]
+dash_ids["verliehen"] = c.post(f"{V1}/items", json={
+    "name": "Dash-Verliehen", "location_id": dash_loc, "quantity": 1, "tags": [],
+}).json()["id"]
+dash_ids["frisch"] = c.post(f"{V1}/items", json={
+    "name": "Dash-Frisch", "location_id": dash_loc, "quantity": 1, "tags": [],
+}).json()["id"]
+c.patch(f"{V1}/items/{dash_ids['verliehen']}", json={"lent_to": "Max", "lent_where": "Testweg"})
+
+r = c.get(f"{V1}/dashboard")
+dash = r.json()
+check("dashboard: abgelaufene Garantie gelistet",
+      any(e["id"] == dash_ids["abgelaufen"] for e in dash["warranty_expired"]), str(dash["warranty_expired"])[:120])
+check("dashboard: bald ablaufende Garantie gelistet",
+      any(e["id"] == dash_ids["bald"] for e in dash["warranty_soon"]), str(dash["warranty_soon"])[:120])
+check("dashboard: Verliehen gelistet",
+      any(e["id"] == dash_ids["verliehen"] for e in dash["lent"]), str(dash["lent"])[:120])
+check("dashboard: frisch erfasst in 'recent'",
+      any(e["id"] == dash_ids["frisch"] for e in dash["recent"]))
+check("dashboard: Items ohne Foto gezaehlt",
+      dash["no_photo_count"] >= 4 and any(e["id"] == dash_ids["frisch"] for e in dash["no_photo_items"]),
+      str(dash["no_photo_count"]))
+check("dashboard: Eintraege haben id/name/path/thumb_url",
+      all(set(("id", "name", "path", "thumb_url")) <= set(e) for e in dash["no_photo_items"][:5]))
+
+# Cleanup
+for _iid in dash_ids.values():
+    c.delete(f"{V1}/items/{_iid}")
+c.delete(f"{V1}/locations/{dash_loc}")
+
 print(f"\n{ok} PASS / {fail} FAIL")
 sys.exit(1 if fail else 0)

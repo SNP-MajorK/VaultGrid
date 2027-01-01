@@ -12,6 +12,7 @@ Selbst gehostetes, lokales Hausinventar-System: erfasse und finde Gegenstände b
 - 🕘 **Item-Historie** — Timeline pro Item: erfasst, bearbeitet, umgezogen, verliehen/zurück, dupliziert — mit Relativzeit
 - 🧾 **Kaufdatum & Garantie** — Kauf-Infos pro Item, berechnetes Garantie-Ablaufdatum mit statusfarbiger Anzeige
 - 🔍 **Suche, Backup & Dark Mode** — Volltextsuche über alles (inkl. Attribute), JSON-Export & -Restore, helles/dunkles Design
+- 🏠 **Übersicht** — vier Karten: abgelaufende & bald ablaufende Garantie, verliehene Items, zuletzt erfasste, Items ohne Foto
 
 ## Tech-Stack
 
@@ -71,6 +72,7 @@ VaultGrid/
   verkleinert und als JPEG (Qualität 85) gespeichert; animierte GIFs bleiben unverändert.
 - `GET /api/v1/export/json` — Vollexport (Orte, Möbel, Slots, Items inkl. Pfade, Tags, Attribute, Bilder-Metadaten).
 - `POST /api/v1/import/json` — Restore aus einer Export-Datei: Voll-Ersatz in einer Transaktion (bei Fehlern Rollback), mit Pre-Restore-Backup; fehlende Bilddateien werden übersprungen.
+- `GET /api/v1/dashboard` — Übersichts-Daten für die vier Karten: Garantie (abgelaufen/≤60 Tage), Verliehen, zuletzt erfasst (14 Tage), ohne Foto (Anzahl + erste 10).
 - `GET /api/v1/items/{id}/events` — Item-Historie (Audit-Log), neuestes zuerst.
 - Löschschutz: Orte/Möbel/Fächer mit Items darin lassen sich nicht löschen (HTTP 409).
   Bei Orten zählt der ganze Teilbaum (Unterorte, deren Möbel und Fächer).
@@ -146,6 +148,22 @@ also nie leer. Die Einträge liegen in der lokalen Datenbank
 (Tabelle `item_events`) und verschwinden mit dem Item.
 
 - API: `GET /api/v1/items/{id}/events` — alle Ereignisse, neuestes zuerst.
+
+## 🏠 Übersicht (Dashboard)
+
+Der Tab **„🏠 Übersicht"** zeigt das ganze Inventar auf einen Blick — vier
+Karten:
+
+- **🛡️ Garantie** — Items, deren Garantie schon abgelaufen ist, plus die,
+  die in den nächsten 60 Tagen ablaufen (jeweils mit Ablaufdatum).
+- **⏳ Verliehen** — alles, was gerade außer Haus ist (an wen / wohin).
+- **🆕 Zuletzt erfasst** — Items der letzten 14 Tage.
+- **📷 Ohne Foto** — wie viele Items noch kein Foto haben (Liste der ersten
+  10, der Rest ist per Suche zu finden).
+
+Jeder Eintrag zeigt Thumbnail, Name und Lagerort-Pfad — ein Klick öffnet
+das Item. Leere Karten melden „Alles im Haus. 🎉".
+API: `GET /api/v1/dashboard`.
 
 ## 💾 Backup & Restore (JSON)
 
