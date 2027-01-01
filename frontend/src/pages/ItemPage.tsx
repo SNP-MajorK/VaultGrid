@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
 import type { Furniture, Item, ItemImage, LocationTree, Slot } from "../types";
 
@@ -20,6 +20,9 @@ export default function ItemPage({
   const [busy, setBusy] = useState(false);
   const [bigImage, setBigImage] = useState<ItemImage | null>(null);
   const [showQr, setShowQr] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
@@ -169,6 +172,23 @@ export default function ItemPage({
     onChanged();
   };
 
+  // Neue Fotos nachträglich zu einem bestehenden Item hinzufügen
+  const addPhotos = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setUploadError(null);
+    setUploading(true);
+    try {
+      await api.uploadImages(itemId, Array.from(files));
+      load();
+      onChanged();
+    } catch (e: any) {
+      setUploadError(String(e.message ?? e));
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  };
+
   const locNames = tree ? locNameMap(tree) : {};
 
   if (error)
@@ -208,28 +228,56 @@ export default function ItemPage({
         </div>
       )}
 
-      {item.images.length > 0 && (
-        <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
-          {item.images.map((img) => (
-            <div key={img.id} className="relative shrink-0">
-              <img
-                src={img.thumb_url}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                className="h-28 w-28 rounded-lg object-cover"
-                onClick={() => setBigImage(img)}
-              />
-              <button
-                onClick={() => deleteImage(img)}
-                className="absolute right-1 top-1 rounded-full bg-black/60 px-1.5 text-xs text-white"
-                title="Bild löschen"
-              >
-                ✕
-              </button>
-            </div>
-          ))}
-        </div>
+      <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+        {item.images.map((img) => (
+          <div key={img.id} className="relative shrink-0">
+            <img
+              src={img.thumb_url}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              className="h-28 w-28 rounded-lg object-cover"
+              onClick={() => setBigImage(img)}
+            />
+            <button
+              onClick={() => deleteImage(img)}
+              className="absolute right-1 top-1 rounded-full bg-black/60 px-1.5 text-xs text-white"
+              title="Bild löschen"
+            >
+              ✕
+            </button>
+          </div>
+        ))}
+        <button
+          onClick={() => fileRef.current?.click()}
+          disabled={uploading}
+          className="flex h-28 w-28 shrink-0 flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-slate-300 text-sm text-slate-500 dark:border-slate-600 dark:text-slate-400 disabled:opacity-50"
+          title="Foto hinzufügen (Kamera oder Galerie)"
+        >
+          {uploading ? (
+            <>
+              <span className="text-2xl">⏳</span>
+              <span className="text-xs">Lade hoch …</span>
+            </>
+          ) : (
+            <>
+              <span className="text-2xl">📷</span>
+              <span className="text-xs">Foto hinzufügen</span>
+            </>
+          )}
+        </button>
+      </div>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        multiple
+        className="hidden"
+        onChange={(e) => addPhotos(e.target.files)}
+      />
+      {uploadError && (
+        <p className="mt-1 text-sm text-red-600 dark:text-red-400">{uploadError}</p>
       )}
 
       {bigImage && (
