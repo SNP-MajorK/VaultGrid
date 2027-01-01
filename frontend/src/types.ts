@@ -56,6 +56,7 @@ export interface Item {
   notes: string | null;
   location_id: number | null;
   slot_id: number | null;
+  furniture_id?: number | null;
   created_at: string;
   updated_at: string;
   lent_to: string | null;

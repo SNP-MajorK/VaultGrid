@@ -117,6 +117,8 @@ export default function PlacesPage({
         <FurnitureView
           furnitureId={top.id}
           onOpenSlot={(id, name) => push({ kind: "slot", id, name })}
+          openItem={openItem}
+          onAddItem={() => openCaptureWith({ furniture_id: top.id })}
           showQr={showQr}
         />
       ) : (
@@ -606,9 +608,10 @@ function DirectItems({ locationId, openItem }: { locationId: number; openItem: (
   useEffect(() => {
     // Nur Items, die DIREKT am Ort liegen — nicht die in Moebeln/Faechern
     // darunter (die haben ihre eigene Ansichter); location_id ist bei
-    // allen Items auf den Ort synchron gesetzt.
+    // allen Items auf den Ort synchron gesetzt. Items direkt am Moebel
+    // (furniture_id gesetzt) zeigen im Moebel-Ansicht.
     api.items({ location_id: locationId })
-      .then((all) => setItems(all.filter((it) => it.slot_id == null)))
+      .then((all) => setItems(all.filter((it) => it.slot_id == null && it.furniture_id == null)))
       .catch(() => setItems([]));
   }, [locationId]);
   if (items.length === 0) return <p className="text-sm text-slate-400 dark:text-slate-500">Keine Items direkt im Raum.</p>;
@@ -633,19 +636,25 @@ function DirectItems({ locationId, openItem }: { locationId: number; openItem: (
 function FurnitureView({
   furnitureId,
   onOpenSlot,
+  openItem,
+  onAddItem,
   showQr,
 }: {
   furnitureId: number;
   onOpenSlot: (id: number, name: string) => void;
+  openItem: (id: number) => void;
+  onAddItem: () => void;
   showQr: (kind: QrKind, id: number, title: string) => void;
 }) {
   const [furniture, setFurniture] = useState<Furniture | null>(null);
   const [slots, setSlots] = useState<Slot[]>([]);
+  const [directItems, setDirectItems] = useState<Item[]>([]);
   const [adding, setAdding] = useState(false);
 
   const reload = useCallback(() => {
     api.getFurniture(furnitureId).then(setFurniture).catch(() => {});
     api.slots(furnitureId).then(setSlots).catch(() => {});
+    api.items({ furniture_id: furnitureId }).then(setDirectItems).catch(() => {});
   }, [furnitureId]);
   useEffect(reload, [reload]);
 
@@ -670,6 +679,32 @@ function FurnitureView({
       >
         🏷️ QR-Label für dieses Möbel
       </button>
+
+      <SectionTitle>
+        Direkt am Möbel
+        <button onClick={onAddItem} className="float-right text-sm font-normal text-vault-700 dark:text-sky-300">
+          + Item
+        </button>
+      </SectionTitle>
+      {directItems.length === 0 ? (
+        <p className="mb-3 text-sm text-slate-400 dark:text-slate-500">
+          Nichts direkt am Möbel — z. B. Kartons, die darauf stehen.
+        </p>
+      ) : (
+        <ul className="mb-3 space-y-2">
+          {directItems.map((it) => (
+            <li key={it.id}>
+              <button
+                onClick={() => openItem(it.id)}
+                className="w-full rounded-xl bg-white dark:bg-slate-900 p-3 text-left text-sm shadow-sm active:bg-slate-50"
+              >
+                📦 {it.name}
+                {it.quantity > 1 && <span className="ml-1 text-xs text-slate-400 dark:text-slate-500">× {it.quantity}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
 
       <SectionTitle>
         Fächer

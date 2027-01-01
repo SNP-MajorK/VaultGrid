@@ -46,6 +46,12 @@ def item_path_segments(db: Session, item: Item) -> list[str]:
             if furn:
                 segments.append(furn.name)
             segments.extend(s.name for s in slot_chain(db, slot.id))
+    elif item.furniture_id:
+        # Direkt am Moebel (z. B. Karton auf dem Schrank) — ohne Fach.
+        furn = db.get(Furniture, item.furniture_id)
+        if furn:
+            segments.extend(loc.name for loc in location_chain(db, furn.location_id))
+            segments.append(furn.name)
     elif item.location_id:
         segments.extend(loc.name for loc in location_chain(db, item.location_id))
     return segments

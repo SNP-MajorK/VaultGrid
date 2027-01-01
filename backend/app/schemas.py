@@ -175,6 +175,7 @@ class ItemBase(BaseModel):
     notes: str | None = Field(default=None, max_length=2000)
     location_id: int | None = None
     slot_id: int | None = None
+    furniture_id: int | None = None
     tags: list[str] = []
     attributes: list[ItemAttributeIn] = []
 
@@ -190,6 +191,7 @@ class ItemUpdate(BaseModel):
     notes: str | None = Field(default=None, max_length=2000)
     location_id: int | None = None
     slot_id: int | None = None
+    furniture_id: int | None = None
     tags: list[str] | None = None
     attributes: list[ItemAttributeIn] | None = None
     lent_to: str | None = Field(default=None, max_length=200)
@@ -206,6 +208,7 @@ class ItemOut(BaseModel):
     notes: str | None
     location_id: int | None
     slot_id: int | None
+    furniture_id: int | None = None
     created_at: datetime
     updated_at: datetime
     lent_to: str | None = None

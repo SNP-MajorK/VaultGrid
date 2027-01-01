@@ -111,6 +111,11 @@ class Item(Base):
     location_id: Mapped[int | None] = mapped_column(
         ForeignKey("locations.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    # Direkte Platzierung am Moebel (z. B. Karton auf dem Schrank) — ohne Fach.
+    # Ausschliesslichkeit: slot_id ODER furniture_id (nie beide gleichzeitig).
+    furniture_id: Mapped[int | None] = mapped_column(
+        ForeignKey("furniture.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     slot_id: Mapped[int | None] = mapped_column(
         ForeignKey("slots.id", ondelete="SET NULL"), nullable=True, index=True
     )

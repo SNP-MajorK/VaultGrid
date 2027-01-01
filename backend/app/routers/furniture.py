@@ -17,7 +17,19 @@ def _counts(db: Session) -> tuple[dict[int, int], dict[int, int]]:
         .join(models.Item, models.Item.slot_id == models.Slot.id)
         .group_by(models.Slot.furniture_id)
     ).all()
-    return dict(slot_q), dict(item_q)
+    items = dict(item_q)
+    # Items, die DIREKT am Moebel liegen (z. B. Karton auf dem Schrank)
+    direct_q = db.execute(
+        select(models.Item.furniture_id, func.count(models.Item.id))
+        .where(
+            models.Item.furniture_id.isnot(None),
+            models.Item.slot_id.is_(None),
+        )
+        .group_by(models.Item.furniture_id)
+    ).all()
+    for fid, cnt in direct_q:
+        items[fid] = items.get(fid, 0) + cnt
+    return dict(slot_q), items
 
 
 def _to_out(f: models.Furniture, slots: dict[int, int], items: dict[int, int]) -> schemas.FurnitureOut:
@@ -79,12 +91,19 @@ def update(furniture_id: int, payload: schemas.FurnitureUpdate, db: Session = De
 @router.delete("/{furniture_id}", status_code=204)
 def delete(furniture_id: int, db: Session = Depends(get_db)):
     f = _get(db, furniture_id)
-    used = db.scalar(
+    used_slots = db.scalar(
         select(func.count(models.Item.id))
         .join(models.Slot, models.Item.slot_id == models.Slot.id)
         .where(models.Slot.furniture_id == furniture_id)
     )
+    used_direct = db.scalar(
+        select(func.count(models.Item.id)).where(
+            models.Item.furniture_id == furniture_id,
+            models.Item.slot_id.is_(None),
+        )
+    )
+    used = (used_slots or 0) + (used_direct or 0)
     if used:
-        raise HTTPException(409, f"Möbel enthält noch {used} Item(s) in Fächern — bitte zuerst leeren.")
+        raise HTTPException(409, f"Möbel enthält noch {used} Item(s) — bitte zuerst leeren oder umräumen.")
     db.delete(f)
     db.commit()

@@ -67,6 +67,7 @@ def export_json(db: Session = Depends(get_db)):
                     "notes": i.notes,
                     "location_id": i.location_id,
                     "slot_id": i.slot_id,
+                    "furniture_id": i.furniture_id,
                     "lent_to": i.lent_to,
                     "lent_where": i.lent_where,
                     "lent_at": i.lent_at.isoformat() if i.lent_at else None,

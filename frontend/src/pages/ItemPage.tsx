@@ -67,7 +67,8 @@ export default function ItemPage({
   const startEdit = () => {
     setSelLoc(item?.location_id ?? null);
     setSelSlot(item?.slot_id ?? null);
-    setSelFur(null);
+    // Direkt am Moebel Liegende (z. B. Karton auf dem Schrank): Moebel vorwaehlen
+    setSelFur(item?.furniture_id ?? null);
     if (item?.slot_id != null) {
       api.getSlot(item.slot_id)
         .then(async (s) => {
@@ -87,8 +88,12 @@ export default function ItemPage({
 
   useEffect(() => {
     if (!editing || selLoc == null) return;
+    // Solange der Baum laedt, nichts tun — sonst wuerde die Vorwahl
+    // (z. B. furniture_id eines Direkt-am-Moebel-Items) gegen null
+    // zurueckgesetzt, bevor die Moebelliste ueberhaupt geladen ist.
+    if (tree == null) return;
     let cancelled = false;
-    const ids = subtreeIds(tree ?? [], selLoc);
+    const ids = subtreeIds(tree, selLoc);
     Promise.all(ids.map((i) => api.furniture(i)))
       .then((lists) => {
         if (cancelled) return;
@@ -131,8 +136,13 @@ export default function ItemPage({
       };
       if (selSlot != null) {
         payload.slot_id = selSlot; // Backend zieht den Ort automatisch mit nach
+      } else if (selFur != null) {
+        // Direkt am Moebel (z. B. Karton auf dem Schrank) — ohne Fach
+        payload.slot_id = null;
+        payload.furniture_id = selFur;
       } else {
         payload.slot_id = null;
+        payload.furniture_id = null;
         payload.location_id = selLoc;
       }
       if (lent) {
@@ -393,7 +403,7 @@ export default function ItemPage({
                     value={selSlot ?? ""}
                     onChange={(e) => setSelSlot(e.target.value ? Number(e.target.value) : null)}
                   >
-                    <option value="">— kein Fach —</option>
+                    <option value="">— ohne Fach: direkt am Möbel —</option>
                     {flatSlots(slotList).map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
                   </select>
                 </Field>

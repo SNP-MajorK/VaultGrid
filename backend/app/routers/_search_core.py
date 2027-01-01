@@ -60,6 +60,12 @@ class _PlaceIndex:
     def item_path(self, item: models.Item) -> str:
         if item.slot_id:
             return self.slot_path(item.slot_id)
+        if item.furniture_id:
+            # Direkt am Moebel (z. B. Karton auf dem Schrank) — ohne Fach.
+            furn = self.furniture.get(item.furniture_id)
+            if furn:
+                lp = self.loc_path(furn.location_id)
+                return f"{lp} > {furn.name}" if lp else furn.name
         return self.loc_path(item.location_id)
 
     # ---------- Orts-Treffer ----------
@@ -77,14 +83,19 @@ class _PlaceIndex:
             stack.extend(self._loc_children.get(cur, []))
         return out
 
-    def matching_slot_ids(self, q: str, loc_ids: set[int]) -> set[int]:
-        """Slots, deren Name/Code matcht, Slots von Möbeln mit Namens-Treffer
-        oder in passenden Orten, plus jeweils alle Kind-Slots."""
-        furn_ids = {
+    def matching_furniture_ids(self, q: str, loc_ids: set[int]) -> set[int]:
+        """Moebel, deren Name zu q passt oder die in passenden Orten liegen —
+        fuer Fächer UND Items, die direkt am Moebel liegen."""
+        return {
             f.id
             for f in self.furniture.values()
             if q in f.name.lower() or f.location_id in loc_ids
         }
+
+    def matching_slot_ids(self, q: str, loc_ids: set[int]) -> set[int]:
+        """Slots, deren Name/Code matcht, Slots von Möbeln mit Namens-Treffer
+        oder in passenden Orten, plus jeweils alle Kind-Slots."""
+        furn_ids = self.matching_furniture_ids(q, loc_ids)
         roots = {
             s.id
             for s in self.slots.values()
@@ -146,6 +157,7 @@ def search_items(
         like = f"%{q}%"
         loc_ids = index.matching_location_ids(q)
         slot_ids = index.matching_slot_ids(q, loc_ids)
+        furn_ids = index.matching_furniture_ids(q, loc_ids)
         stmt = stmt.where(
             or_(
                 models.Item.name.ilike(like),
@@ -154,6 +166,7 @@ def search_items(
                 models.Item.tags.any(models.Tag.name.ilike(like)),
                 models.Item.id.in_(_attr_item_ids(like)),
                 models.Item.slot_id.in_(slot_ids) if slot_ids else False,
+                models.Item.furniture_id.in_(furn_ids) if furn_ids else False,
                 models.Item.location_id.in_(loc_ids) if loc_ids else False,
             )
         )
@@ -206,6 +219,9 @@ def search_places(
     for it in db.scalars(stmt).all():
         if it.slot_id and it.slot_id in index.slots:
             key = ("s", it.slot_id)
+        elif it.furniture_id and it.furniture_id in index.furniture:
+            # Direkt am Moebel Liegende (z. B. Karton auf dem Schrank)
+            key = ("f", it.furniture_id)
         else:
             key = ("l", it.location_id)
         g = groups.setdefault(key, {"names": [], "count": 0})

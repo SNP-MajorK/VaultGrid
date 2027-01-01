@@ -49,9 +49,16 @@ def _get(db: Session, item_id: int) -> models.Item:
     return item
 
 
-def _validate_place(db: Session, location_id: int | None, slot_id: int | None) -> None:
+def _validate_place(
+    db: Session,
+    location_id: int | None,
+    slot_id: int | None,
+    furniture_id: int | None = None,
+) -> None:
     if slot_id is not None and not db.get(models.Slot, slot_id):
         raise HTTPException(404, "Slot nicht gefunden")
+    if furniture_id is not None and not db.get(models.Furniture, furniture_id):
+        raise HTTPException(404, "Möbel nicht gefunden")
     if location_id is not None and not db.get(models.Location, location_id):
         raise HTTPException(404, "Location nicht gefunden")
 
@@ -72,10 +79,11 @@ def _to_out(db: Session, item: models.Item) -> schemas.ItemOut:
 
 @router.post("", response_model=schemas.ItemOut, status_code=201)
 def create(payload: schemas.ItemCreate, db: Session = Depends(get_db)):
-    _validate_place(db, payload.location_id, payload.slot_id)
-    if not payload.location_id and not payload.slot_id:
-        raise HTTPException(400, "Item braucht einen Ort: slot_id oder location_id")
+    _validate_place(db, payload.location_id, payload.slot_id, payload.furniture_id)
+    if not payload.location_id and not payload.slot_id and not payload.furniture_id:
+        raise HTTPException(400, "Item braucht einen Ort: slot_id, furniture_id oder location_id")
     location_id = payload.location_id
+    furniture_id = None
     if payload.slot_id:
         # Ort immer synchron zum Fach — wie bei update(); sonst waere
         # location_id NULL und der Loeschschutz/ die Raumansicht wuerden
@@ -87,12 +95,20 @@ def create(payload: schemas.ItemCreate, db: Session = Depends(get_db)):
         if location_id and location_id != furn.location_id:
             raise HTTPException(400, "Das Fach liegt in einem anderen Ort")
         location_id = furn.location_id
+    elif payload.furniture_id:
+        # Direkt am Moebel (z. B. Karton auf dem Schrank) — ohne Fach.
+        furn = db.get(models.Furniture, payload.furniture_id)
+        if location_id and location_id != furn.location_id:
+            raise HTTPException(400, "Das Möbel liegt in einem anderen Ort")
+        location_id = furn.location_id
+        furniture_id = furn.id
     item = models.Item(
         name=payload.name.strip(),
         code=(payload.code or None),
         quantity=payload.quantity,
         notes=(payload.notes or None),
         location_id=location_id,
+        furniture_id=furniture_id,
         slot_id=payload.slot_id,
     )
     item.tags = _resolve_tags(db, payload.tags)
@@ -107,6 +123,7 @@ def create(payload: schemas.ItemCreate, db: Session = Depends(get_db)):
 def list_all(
     slot_id: int | None = None,
     location_id: int | None = None,
+    furniture_id: int | None = None,
     tag: str | None = None,
     limit: int = 500,
     db: Session = Depends(get_db),
@@ -120,6 +137,13 @@ def list_all(
         q = q.where(models.Item.slot_id == slot_id)
     if location_id is not None:
         q = q.where(models.Item.location_id == location_id)
+    if furniture_id is not None:
+        # Nur Items, die DIREKT am Moebel liegen (ohne Fach) — die haben
+        # furniture_id gesetzt und slot_id NULL.
+        q = q.where(
+            models.Item.furniture_id == furniture_id,
+            models.Item.slot_id.is_(None),
+        )
     if tag:
         q = q.join(models.item_tags).join(models.Tag).where(models.Tag.name == tag.strip().lower())
     rows = db.scalars(q.order_by(models.Item.name).limit(min(limit, 2000))).all()
@@ -166,9 +190,13 @@ def update(item_id: int, payload: schemas.ItemUpdate, db: Session = Depends(get_
     tags = data.pop("tags", None)
     attributes = data.pop("attributes", None)  # typisiert ueber payload.attributes
     clear_lent = data.pop("clear_lent", False)
-    if "location_id" in data or "slot_id" in data:
-        new_slot = data.get("slot_id", item.slot_id)
-        _validate_place(db, data.get("location_id", item.location_id), new_slot)
+    if "location_id" in data or "slot_id" in data or "furniture_id" in data:
+        new_slot = data["slot_id"] if "slot_id" in data else item.slot_id
+        # furniture_id zaehlt nur, wenn es explizit mitsendet wurde —
+        # sonst wuerde ein alter Direkt-Moebel bei einem reinen
+        # Ortswechsel fälschlich "gerettet".
+        new_furn = data["furniture_id"] if "furniture_id" in data else None
+        _validate_place(db, data.get("location_id", item.location_id), new_slot, new_furn)
         if new_slot:
             slot = db.get(models.Slot, new_slot)
             furn = db.get(models.Furniture, slot.furniture_id) if slot and slot.furniture_id else None
@@ -177,6 +205,16 @@ def update(item_id: int, payload: schemas.ItemUpdate, db: Session = Depends(get_
             if data.get("location_id") and data["location_id"] != furn.location_id:
                 raise HTTPException(400, "Das Fach liegt in einem anderen Ort")
             data["location_id"] = furn.location_id  # Ort immer synchron zum Fach
+            data["furniture_id"] = None  # Fach impliziert das Möbel — nicht doppelt speichern
+        elif new_furn:
+            # Direkt ans Möbel (z. B. Karton auf dem Schrank) — ohne Fach.
+            furn = db.get(models.Furniture, new_furn)
+            if data.get("location_id") and data["location_id"] != furn.location_id:
+                raise HTTPException(400, "Das Möbel liegt in einem anderen Ort")
+            data["location_id"] = furn.location_id  # Ort immer synchron zum Möbel
+        else:
+            # Zurueck auf reine Ortsebene (z. B. Ortswechsel innerhalb des Raums)
+            data["furniture_id"] = None
     for k, v in data.items():
         setattr(item, k, v)
     if clear_lent:

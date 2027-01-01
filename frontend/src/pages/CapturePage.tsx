@@ -7,10 +7,11 @@ import type { Furniture, Item, LocationTree, Slot, SlotType, Tag } from "../type
 export interface CapturePreset {
   location_id?: number;
   slot_id?: number;
+  furniture_id?: number;
 }
 
 interface PlaceChoice {
-  kind: "location" | "slot";
+  kind: "location" | "slot" | "furniture";
   id: number;
   label: string;
 }
@@ -53,6 +54,14 @@ export default function CapturePage({
       api.slotPath(preset.slot_id).then((p) =>
         setPlace({ kind: "slot", id: preset.slot_id!, label: p.join(" > ") })
       );
+      return;
+    }
+    if (preset?.furniture_id != null && tree) {
+      // Direkt ans Moebel (z. B. Karton auf dem Schrank) — ohne Fach.
+      api.getFurniture(preset.furniture_id).then((f) => {
+        const lp = locationPath(tree, f.location_id);
+        setPlace({ kind: "furniture", id: f.id, label: lp ? `${lp} > ${f.name}` : f.name });
+      }).catch(() => {});
       return;
     }
     if (preset?.location_id != null && tree) {
@@ -114,6 +123,7 @@ export default function CapturePage({
         notes: notes.trim() || null,
         location_id: place.kind === "location" ? place.id : null,
         slot_id: place.kind === "slot" ? place.id : null,
+        furniture_id: place.kind === "furniture" ? place.id : null,
         tags: tagList,
         attributes: cleanAttrs(attrs),
       });
@@ -451,12 +461,14 @@ function PlacePicker({
 
       <div className="flex-1 overflow-y-auto p-3">
         {/* Aktuellen Ort wählen */}
-        {(top.kind === "location" && top.id != null) || top.kind === "slot" ? (
+        {(top.kind === "location" && top.id != null) || top.kind === "slot" || top.kind === "furniture" ? (
           <button
             onClick={() =>
               top.kind === "location"
                 ? onSelect({ kind: "location", id: top.id!, label: pathLabel })
-                : onSelect({ kind: "slot", id: top.id, label: pathLabel })
+                : top.kind === "furniture"
+                  ? onSelect({ kind: "furniture", id: top.id, label: pathLabel })
+                  : onSelect({ kind: "slot", id: top.id, label: pathLabel })
             }
             className="mb-3 w-full rounded-xl bg-vault-800 dark:bg-sky-600 py-3 font-semibold text-white"
           >

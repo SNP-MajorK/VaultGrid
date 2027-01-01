@@ -133,6 +133,15 @@ Die Suche hat zusätzlich den Abschnitt **„📍 Lagerorte mit passenden Objekt
 
 Im Gegenstand unter **Bearbeiten → 📍 Lagerort** lässt sich der Aufbewahrungsort jederzeit ändern: erst Ort/Raum, dann Möbel und Fach wählen. Wer ein Gegenstand nur am Raum (nicht im Fach) lagern will, lässt Möbel/Fach auf „— direkt am Ort —“ bzw. „— kein Fach —“. Der übergeordnete Ort wird automatisch zum gewählten Fach synchronisiert.
 
+## 🗄️ Items direkt am Möbel (z. B. Karton auf dem Schrank)
+
+Nicht alles gehört in ein Fach: Kartons, Kisten oder Geräte stehen oft einfach **auf** einem Möbel. Dafür können Gegenstände jetzt direkt am Möbel hingelegt werden — ohne Fach-Pflicht:
+
+- **Am Möbel:** In der Möbel-Ansicht gibt es den Abschnitt **„Direkt am Möbel“** mit einem „+ Item“-Button. Die Erfassung ist fertig auf „Ort > Möbel“ voreingestellt.
+- **Beim Bearbeiten/Umlagern:** Im Ort-Picker steht beim Fach die Option „**— ohne Fach: direkt am Möbel —**“ zur Auswahl.
+- **Pflicht nur eins:** Ein Gegenstand braucht genau einen Aufbewahrungsort — Fach (`slot_id`), direkt am Möbel (`furniture_id`) oder direkt am Ort (`location_id`). Der Raum wird in allen Fällen automatisch gesetzt.
+- **Suche & Zählung:** Die Suche zeigt solche Gegenstände mit Pfad „Ort > Möbel“ und gruppiert sie unter ihrem Möbel; die Item-Zählung eines Möbels und sein Löschschutz berücksichtigen sie mit.
+
 ## ⚡ Performance
 
 Die App ist auf schlanke Ladezeiten auf dem Pi ausgelegt:

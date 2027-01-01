@@ -96,14 +96,14 @@ export const api = {
   deleteSlot: (id: number) => request<void>(`/slots/${id}`, { method: "DELETE" }),
 
   // Items
-  items: (params: { slot_id?: number; location_id?: number }) => {
+  items: (params: { slot_id?: number; location_id?: number; furniture_id?: number }) => {
     const qs = Object.entries(params)
       .map(([k, v]) => `${k}=${v}`)
       .join("&");
     return request<Item[]>(`/items${qs ? `?${qs}` : ""}`);
   },
   getItem: (id: number) => request<Item>(`/items/${id}`),
-  lentItems: () => request<ItemBrief[]>("/items/lent"),
+  lentItems: () => request<ItemBrief[]>(`/items/lent`),
   createItem: (p: {
     name: string;
     code?: string | null;
@@ -111,6 +111,7 @@ export const api = {
     notes?: string | null;
     location_id?: number | null;
     slot_id?: number | null;
+    furniture_id?: number | null;
     tags: string[];
     attributes?: { key: string; value: string }[];
   }) => request<Item>("/items", jsonInit("POST", p)),
