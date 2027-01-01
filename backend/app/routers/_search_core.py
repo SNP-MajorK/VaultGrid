@@ -10,6 +10,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .. import models, schemas
+from .images import file_ver
 
 
 class _PlaceIndex:
@@ -117,7 +118,9 @@ class _PlaceIndex:
 def _brief(item: models.Item, path_str: str) -> schemas.ItemBrief:
     out = schemas.ItemBrief.model_validate(item)
     img = item.images[0] if item.images else None
-    out.thumb_url = f"/api/v1/images/{img.id}/thumb" if img else None
+    # ?v=-Cache-Buster wie in image_out, damit gedrehte Bilder hier nicht
+    # aus dem 7-Tage-Cache als alt ausgespielt werden
+    out.thumb_url = f"/api/v1/images/{img.id}/thumb?v={file_ver(img.file_path)}" if img else None
     out.path_str = path_str
     return out
 

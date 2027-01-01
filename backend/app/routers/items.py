@@ -11,6 +11,7 @@ from ..config import UPLOAD_DIR
 from ..database import get_db
 from ..path_utils import item_path_segments, item_path_str
 from ..thumbnails import delete_files
+from .images import image_out
 
 router = APIRouter()
 
@@ -73,12 +74,7 @@ def _to_out(db: Session, item: models.Item) -> schemas.ItemOut:
     out.tags = sorted(t.name for t in item.tags)
     out.path = item_path_segments(db, item)
     out.path_str = " > ".join(out.path)
-    out.images = [
-        schemas.ImageOut.model_validate(img).model_copy(
-            update={"url": f"/api/v1/images/{img.id}/file", "thumb_url": f"/api/v1/images/{img.id}/thumb"}
-        )
-        for img in item.images
-    ]
+    out.images = [image_out(img) for img in item.images]
     return out
 
 

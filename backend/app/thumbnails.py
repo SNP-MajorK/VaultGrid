@@ -1,12 +1,18 @@
 """Bild-Upload: verkleinerte Originale + WebP-Thumbnails unterhalb von UPLOAD_DIR."""
 
 import io
+import mimetypes
 import os
 import uuid
 
 from PIL import Image, ImageOps
 
 from .config import ORIG_MAX_SIZE, ORIG_QUALITY, THUMB_MAX_SIZE, UPLOAD_DIR
+
+# Windows-Regress kann .webp fehlen -> guess_type gaebe None und FileResponse
+# wuerde Thumbnails als text/plain ausliefern (der Browser verweigert das
+# Rendern). Explizit registrieren, damit die Erkennung ueberallzuverlaessig ist.
+mimetypes.add_type("image/webp", ".webp")
 
 ALLOWED_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"}
 SAFE_EXT = ".jpg"
@@ -73,22 +79,80 @@ def store_image(data: bytes) -> tuple[str, str]:
 
     # Thumbnail: max. THUMB_MAX_SIZE Kantenlänge, WebP; Alpha bleibt erhalten,
     # wenn das Original eines hatte
-    thumb_img = img
-    if thumb_img.mode == "CMYK":
-        thumb_img = thumb_img.convert("RGB")
-    elif thumb_img.mode == "LA":
-        thumb_img = thumb_img.convert("RGBA")
-    elif thumb_img.mode == "P":
-        thumb_img = (
-            thumb_img.convert("RGBA")
-            if thumb_img.info.get("transparency") is not None
-            else thumb_img.convert("RGB")
-        )
+    thumb_img = _thumb_ready(img)
     thumb_img.thumbnail((THUMB_MAX_SIZE, THUMB_MAX_SIZE), Image.LANCZOS)
     thumb_rel = os.path.join("thumbs", base + ".webp")
     thumb_img.save(os.path.join(UPLOAD_DIR, thumb_rel), "WEBP", quality=82)
 
     return orig_rel, thumb_rel
+
+
+def _thumb_ready(img: Image.Image) -> Image.Image:
+    """Mode-Konvertierung fuer den Thumbnail (Alpha-Logik wie beim Upload)."""
+    if img.mode == "CMYK":
+        return img.convert("RGB")
+    if img.mode == "LA":
+        return img.convert("RGBA")
+    if img.mode == "P":
+        return (
+            img.convert("RGBA")
+            if img.info.get("transparency") is not None
+            else img.convert("RGB")
+        )
+    return img
+
+
+def rotate_files(orig_rel: str, thumb_rel: str) -> None:
+    """ Dreht das Original um 90 Grad im Uhrzeigersinn und erzeugt den Thumbnail neu.
+
+    Die Datei wird an gleicher Stelle atomar (ueber Temp-Datei + os.replace)
+    ueberschrieben; der ?v=-Parameter (Datei-Zeitstempel) in den Bild-URLs
+    bust so den 7-Tage-Browser-Cache. Animierungen (GIFs) wuerden durch das
+    Neu-Encodieren zerstört -> Ablehnung mit ValueError.
+    """
+    root = os.path.realpath(UPLOAD_DIR)
+    orig_full = os.path.realpath(os.path.join(UPLOAD_DIR, orig_rel))
+    if not orig_full.startswith(root) or not os.path.isfile(orig_full):
+        raise FileNotFoundError(f"Bilddatei fehlt auf der Platte: {orig_rel}")
+
+    with Image.open(orig_full) as im:
+        im.load()
+        if getattr(im, "is_animated", False):
+            raise ValueError("Animierte Bilder können nicht gedreht werden")
+        fmt = (im.format or "").lower()
+        # EXIF-Orientierung wurde beim Upload auf die Pixel angewendet;
+        # sicherheitshalber nochmal anwenden und Rest-EXIF verwerfen
+        im = ImageOps.exif_transpose(im)
+        rot = im.transpose(Image.Transpose.ROTATE_270)  # 90 Grad im Uhrzeigersinn
+        rot.load()
+        rot.info.pop("exif", None)
+
+        if fmt == "png":
+            tmp = orig_full + ".tmp"
+            rot.save(tmp, "PNG", optimize=True)
+            os.replace(tmp, orig_full)
+        else:
+            # JPEG (Originale ohne echte Transparenz sind als JPEG gespeichert)
+            if rot.mode in {"P", "RGBA", "LA", "CMYK"}:
+                rgba = rot.convert("RGBA")
+                flat = Image.new("RGB", rgba.size, (255, 255, 255))
+                flat.paste(rgba, mask=rgba.split()[-1])
+                rot = flat
+            else:
+                rot = rot.convert("RGB")
+            tmp = orig_full + ".tmp"
+            rot.save(tmp, "JPEG", quality=ORIG_QUALITY, optimize=True, progressive=True)
+            os.replace(tmp, orig_full)
+
+    # Thumbnail aus dem gedrehten Original neu erzeugen
+    thumb_full = os.path.realpath(os.path.join(UPLOAD_DIR, thumb_rel))
+    with Image.open(orig_full) as im:
+        im.load()
+        t = _thumb_ready(im)
+        t.thumbnail((THUMB_MAX_SIZE, THUMB_MAX_SIZE), Image.LANCZOS)
+        tmp = thumb_full + ".tmp"
+        t.save(tmp, "WEBP", quality=82)
+        os.replace(tmp, thumb_full)
 
 
 def delete_files(orig_rel: str, thumb_rel: str) -> None:

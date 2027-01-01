@@ -1,3 +1,4 @@
+import mimetypes
 import os
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -8,7 +9,7 @@ from sqlalchemy.orm import Session
 from .. import models, schemas
 from ..config import UPLOAD_DIR
 from ..database import get_db
-from ..thumbnails import delete_files, store_image
+from ..thumbnails import delete_files, rotate_files, store_image
 
 router = APIRouter()
 
@@ -16,9 +17,22 @@ MAX_FILE_SIZE = 15 * 1024 * 1024  # 15 MB pro Bild
 MAX_FILES = 10
 
 
-def _image_out(img: models.ItemImage) -> schemas.ImageOut:
+def file_ver(rel: str) -> str:
+    """Datei-Zeitstempel als Cache-Buster: gedrehte/ersetzte Dateien aendern so
+    ihre URL und brechen den 7-Tage-Cache, unveraenderte Dateien bleiben gecacht."""
+    try:
+        return f"{os.path.getmtime(os.path.join(UPLOAD_DIR, rel)):.6f}"
+    except OSError:
+        return "0"
+
+
+def image_out(img: models.ItemImage) -> schemas.ImageOut:
+    v = file_ver(img.file_path)
     return schemas.ImageOut.model_validate(img).model_copy(
-        update={"url": f"/api/v1/images/{img.id}/file", "thumb_url": f"/api/v1/images/{img.id}/thumb"}
+        update={
+            "url": f"/api/v1/images/{img.id}/file?v={v}",
+            "thumb_url": f"/api/v1/images/{img.id}/thumb?v={v}",
+        }
     )
 
 
@@ -61,7 +75,7 @@ async def upload(item_id: int, files: list[UploadFile] = File(...), db: Session 
     if errors:
         # teilweise erfolgreich: Fehler mit Infos im Response-Header
         raise HTTPException(201, "; ".join(errors))
-    return [_image_out(img) for img in created]
+    return [image_out(img) for img in created]
 
 
 def _get_image(db: Session, image_id: int) -> models.ItemImage:
@@ -75,8 +89,12 @@ def _serve(img: models.ItemImage, rel: str, media_fallback: str) -> FileResponse
     full = os.path.realpath(os.path.join(UPLOAD_DIR, rel))
     if not full.startswith(os.path.realpath(UPLOAD_DIR)) or not os.path.isfile(full):
         raise HTTPException(404, "Bilddatei fehlt auf der Platte")
-    # Bild-IDs sind stabil und Dateien unveränderlich -> 7 Tage browserseitig cachen
-    return FileResponse(full, headers={"Cache-Control": "private, max-age=604800"})
+    # MIME-Typ aus der Endung (webp ist auf Windows registriert, s. thumbnails.py),
+    # sonst der explizite Fallback des Routers
+    media = mimetypes.guess_type(full)[0] or media_fallback or "application/octet-stream"
+    # Bild-IDs sind stabil; geaenderte Dateien (Drehen) brechen den Cache ueber
+    # den ?v=-Parameter in den URLs -> 7 Tage browserseitig cachen
+    return FileResponse(full, media_type=media, headers={"Cache-Control": "private, max-age=604800"})
 
 
 @router.get("/{image_id}/file")
@@ -89,6 +107,20 @@ def get_file(image_id: int, db: Session = Depends(get_db)):
 def get_thumb(image_id: int, db: Session = Depends(get_db)):
     img = _get_image(db, image_id)
     return _serve(img, img.thumb_path, "image/webp")
+
+
+@router.post("/{image_id}/rotate", response_model=schemas.ImageOut)
+def rotate(image_id: int, db: Session = Depends(get_db)):
+    """ Dreht das Bild um 90 Grad im Uhrzeigersinn. Original UND Thumbnail
+    werden auf der Platte neu erzeugt; die ?v=-URLs busten den Browser-Cache. """
+    img = _get_image(db, image_id)
+    try:
+        rotate_files(img.file_path, img.thumb_path)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return image_out(img)
 
 
 @router.delete("/{image_id}", status_code=204)

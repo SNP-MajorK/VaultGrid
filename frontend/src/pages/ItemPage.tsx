@@ -27,6 +27,7 @@ export default function ItemPage({
   const [showQr, setShowQr] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [rotating, setRotating] = useState<number | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
 
@@ -238,6 +239,24 @@ export default function ItemPage({
     onChanged();
   };
 
+  // Bild um 90 Grad drehen: Backend schreibt Datei + Thumbnail neu und
+  // liefert URLs mit frischem ?v=-Parameter zurueck (Cache-Bust)
+  const rotateImage = async (img: ItemImage) => {
+    if (rotating !== null) return;
+    setRotating(img.id);
+    setUploadError(null);
+    try {
+      const updated = await api.rotateImage(img.id);
+      setBigImage((cur) => (cur && cur.id === updated.id ? updated : cur));
+      await load();
+      onChanged();
+    } catch (e: any) {
+      setUploadError(String(e.message ?? e));
+    } finally {
+      setRotating(null);
+    }
+  };
+
   // Neue Fotos nachträglich zu einem bestehenden Item hinzufügen
   const addPhotos = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -307,6 +326,14 @@ export default function ItemPage({
               onClick={() => setBigImage(img)}
             />
             <button
+              onClick={() => rotateImage(img)}
+              disabled={rotating === img.id}
+              className="absolute left-1 top-1 rounded-full bg-black/60 px-1.5 text-xs text-white disabled:opacity-50"
+              title="Bild um 90 Grad drehen"
+            >
+              {rotating === img.id ? "…" : "↻"}
+            </button>
+            <button
               onClick={() => deleteImage(img)}
               className="absolute right-1 top-1 rounded-full bg-black/60 px-1.5 text-xs text-white"
               title="Bild löschen"
@@ -374,6 +401,17 @@ export default function ItemPage({
           onClick={() => setBigImage(null)}
         >
           <img src={bigImage.url} alt="" className="max-h-full max-w-full rounded-lg" />
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              rotateImage(bigImage);
+            }}
+            disabled={rotating === bigImage.id}
+            className="absolute bottom-6 rounded-full bg-white/20 px-5 py-2.5 font-semibold text-white disabled:opacity-50"
+            title="Bild um 90 Grad drehen"
+          >
+            {rotating === bigImage.id ? "Dreht …" : "↻ 90° drehen"}
+          </button>
         </div>
       )}
 

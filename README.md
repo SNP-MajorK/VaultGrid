@@ -168,6 +168,10 @@ Nicht alles gehört in ein Fach: Kartons, Kisten oder Geräte stehen oft einfach
 
 Beim Erfassen und beim Hinzufügen zu einem Gegenstand gibt es getrennte Auslöser: **„📷 Foto aufnehmen"** öffnet direkt die Kamera (`capture="environment"`), **„🖼️ Aus Galerie"** öffnet die Dateien-/Galerie-Auswahl des Betriebssystems. Ein einziger Button hat beides vermischt — auf dem Handy (Chrome) erzwang `capture` aber stets die reine Kamera, sodass die Galerie nicht erreichbar war. Jetzt wählt der Nutzer bewusst.
 
+## 🔄 Bilder drehen
+
+Handyfotos landen oft quer oder verkehrt herum in der Inventar-Übersicht. Jedes Bild hat einen **„↻"** -Button (in der Galerie wie im Großbild-Modal): Ein Klick dreht das Bild um 90 Grad im Uhrzeigersinn — **nachhaltig**, nicht nur zur Anzeigezeit. Das Backend dreht Original *und* Thumbnail auf der Platte (Pillow, atomar über Temp-Datei + `os.replace`), damit auch Export, Backup und QR-Ansichten die korrekte Ausrichtung haben. Die Bild-URLs tragen einen `?v=`-Parameter (Datei-Zeitstempel), wodurch der 7-Tage-Browser-Cache automatisch gebrochen wird — ohne manuelles Neuladen. Animierte GIFs werden mit einer klaren Meldung abgelehnt, da das Neu-Encodieren die Animation zerstören würde.
+
 ## ✨ Hintergrund freistellen (On-Device-KI)
 
 Jedes Foto in der Erfassung hat einen **„✨ Freistellen"** Button: Die KI (`@imgly/background-removal`, Modell IS-Net) entfernt den Hintergrund **komplett im Browser** — keine Cloud, kein Upload, keine API-Key; bis zum Speichern verlässt nichts das Gerät. Das Ergebnis wird als PNG mit echtem Transparenzkanal hochgeladen; die Vorschau zeigt es auf einem Schachbrett-Hintergrund, und ein Toggle wechselt jederzeit zwischen Freistellung und Original.

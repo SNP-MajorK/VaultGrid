@@ -155,4 +155,5 @@ export const api = {
     return request<ItemImage[]>(`/images/upload/${itemId}`, { method: "POST", body: form });
   },
   deleteImage: (id: number) => request<void>(`/images/${id}`, { method: "DELETE" }),
+  rotateImage: (id: number) => request<ItemImage>(`/images/${id}/rotate`, { method: "POST" }),
 };
