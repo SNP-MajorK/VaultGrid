@@ -1,5 +1,6 @@
 import type {
   Furniture,
+  ImportResult,
   Item,
   ItemBrief,
   ItemEvent,
@@ -163,4 +164,8 @@ export const api = {
   },
   deleteImage: (id: number) => request<void>(`/images/${id}`, { method: "DELETE" }),
   rotateImage: (id: number) => request<ItemImage>(`/images/${id}/rotate`, { method: "POST" }),
+
+  // Sicherung: JSON-Export und Restore (Voll-Ersatz des Inventars!)
+  exportJson: () => request<Record<string, unknown>>("/export/json"),
+  importJson: (data: unknown) => request<ImportResult>("/import/json", jsonInit("POST", data)),
 };

@@ -57,6 +57,18 @@ export interface ItemEvent {
   created_at: string;
 }
 
+/** Ergebnis eines JSON-Imports (Voll-Ersatz): wie viele Datensätze wurden wiederhergestellt. */
+export interface ImportResult {
+  locations: number;
+  furniture: number;
+  slots: number;
+  tags: number;
+  items: number;
+  images: number;
+  skipped_images: number;
+  pre_restore_backup: string;
+}
+
 export interface Item {
   id: number;
   name: string;

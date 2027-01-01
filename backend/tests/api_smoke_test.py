@@ -224,9 +224,11 @@ r = c.post(f"{V1}/furniture", json={"location_id": os_loc, "name": "Truhe OrtSuc
 os_fur = r.json()["id"]
 r = c.post(f"{V1}/slots", json={"furniture_id": os_fur, "name": "Boden OrtSuche"})
 os_slot = r.json()["id"]
-c.post(f"{V1}/items", json={"name": "Kuscheltier A", "location_id": os_loc, "slot_id": os_slot})
-c.post(f"{V1}/items", json={"name": "Kuscheltier B", "location_id": os_loc, "slot_id": os_slot})
-c.post(f"{V1}/items", json={"name": "Kuscheltier C", "location_id": os_loc})
+os_items = [
+    c.post(f"{V1}/items", json={"name": "Kuscheltier A", "location_id": os_loc, "slot_id": os_slot}).json()["id"],
+    c.post(f"{V1}/items", json={"name": "Kuscheltier B", "location_id": os_loc, "slot_id": os_slot}).json()["id"],
+    c.post(f"{V1}/items", json={"name": "Kuscheltier C", "location_id": os_loc}).json()["id"],
+]
 r = c.get(f"{V1}/search/places", params={"q": "Kuscheltier"})
 res = r.json()["results"]
 slot_hit = next((x for x in res if x["kind"] == "s" and x["id"] == os_slot), None)
@@ -238,6 +240,11 @@ check("orte-suche Beispielnamen", slot_hit is not None and any("Kuscheltier" in 
 check("orte-suche sortiert nach menge", [x["item_count"] for x in res] == sorted([x["item_count"] for x in res], reverse=True), str(res))
 r = c.get(f"{V1}/search/places", params={"q": ""})
 check("orte-suche leer liefert leer", r.status_code == 200 and r.json()["results"] == [], r.text)
+# Items VOR dem Ort löschen: der Ort-Endpoint verweigert das Löschen,
+# solange noch Items im Teilbaum liegen (409) — sonst sammelt jeder Lauf
+# einen verwaisten OrtSuche-Boden an.
+for _iid in os_items:
+    c.delete(f"{V1}/items/{_iid}")
 c.delete(f"{V1}/locations/{os_loc}")
 
 # --- 21. Gegenstand nachtraeglich umlagern ---
@@ -418,6 +425,71 @@ for cid in (copies[0]["id"], copies[1]["id"], h_item):
     c.delete(f"{V1}/items/{cid}")
 c.delete(f"{V1}/locations/{h_loc2}")
 c.delete(f"{V1}/locations/{h_loc}")
+
+# ---- 26. JSON-Import / Restore -------------------------------------------
+# Der Import ist ein Voll-Ersatz: Snapshot laden, Daten aendern, Snapshot
+# zurueckspielen — alles muss auf den Snapshot-Zustand zurueckkommen.
+print("\n26. JSON-Import (Restore)")
+import copy
+import glob
+
+r = c.get(f"{V1}/export/json")
+check("import: Export liefert JSON", r.status_code == 200)
+snapshot = r.json()
+snap_item_count = len(snapshot["items"])
+snap_loc_count = len(snapshot["locations"])
+snap_first = next((x for x in snapshot["items"] if x["id"] == 1), None)
+
+# Aenderungen, die der Import wieder wegmachen muss
+r = c.post(f"{V1}/locations", json={"name": "Import-Pruefort"})
+check("import: Pruefort angelegt", r.status_code == 201, r.text[:80])
+tmp_loc = r.json()["id"]
+r = c.post(f"{V1}/items", json={"name": "Import-Pruefitem", "location_id": tmp_loc, "quantity": 1, "tags": []})
+check("import: Pruefitem angelegt", r.status_code == 201)
+tmp_item = r.json()["id"]
+
+r = c.post(f"{V1}/import/json", json=snapshot)
+check("import: Restore 200", r.status_code == 200, r.text[:120])
+if r.status_code == 200:
+    res = r.json()
+    check(
+        "import: Counts passen zum Snapshot",
+        res["items"] == snap_item_count and res["locations"] == snap_loc_count,
+        str(res),
+    )
+check("import: Pruefort nach Restore weg", c.get(f"{V1}/locations/{tmp_loc}").status_code == 404)
+check("import: Pruefitem nach Restore weg", c.get(f"{V1}/items/{tmp_item}").status_code == 404)
+r = c.get(f"{V1}/items/1")
+check(
+    "import: Seed-Item mit Original-ID zurueck",
+    r.status_code == 200 and snap_first is not None and r.json()["name"] == snap_first["name"],
+)
+check("import: Item-Anzahl zurueck auf Snapshot", len(c.get(f"{V1}/items").json()) == snap_item_count)
+
+_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+backups = glob.glob(os.path.join(_root, "data", "uploads", "backups", "pre-restore-*.json"))
+check("import: Pre-Restore-Backup geschrieben", len(backups) >= 1, str(backups))
+
+# Fehlende Bilder werden uebersprungen (nicht erfunden)
+fake = copy.deepcopy(snapshot)
+fake["items"][0]["images"].append(
+    {"id": 999999, "file_path": "originals/gibt-es-nicht.jpg",
+     "thumb_path": "thumbs/gibt-es-nicht.webp", "sort_order": 99}
+)
+r = c.post(f"{V1}/import/json", json=fake)
+check(
+    "import: fehlendes Bild uebersprungen",
+    r.status_code == 200 and r.json()["skipped_images"] >= 1,
+    r.text[:120],
+)
+
+# Fremde/ungueltige Dateien werden abgelehnt — ohne dass etwas passiert
+r = c.post(f"{V1}/import/json", json={
+    "app": "fremd", "version": 1,
+    "locations": [], "furniture": [], "slots": [], "tags": [], "items": [],
+})
+check("import: fremdes Format abgelehnt", r.status_code == 400)
+check("import: Ablehnung laesst Daten unangetastet", c.get(f"{V1}/items/1").status_code == 200)
 
 print(f"\n{ok} PASS / {fail} FAIL")
 sys.exit(1 if fail else 0)

@@ -136,6 +136,8 @@ export default function PlacesPage({
 
       {top.kind === "root" && <TagsManager />}
 
+      {top.kind === "root" && <BackupSection onRestored={refreshTree} />}
+
       {top.kind === "root" && <VersionFooter />}
 
       {qr && (
@@ -320,6 +322,117 @@ function TagsManager() {
 }
 
 // ---------- Orte + Möbel ----------
+
+// ---------- Sicherung ----------
+
+// JSON-Backup herunterladen oder einspielen. Der Import ist ein VOLL-Ersatz:
+// das komplette aktuelle Inventar wird durch die Datei ersetzt (deshalb
+// Bestätigung nötig). Bilder liegen nicht in der JSON-Datei — fehlende
+// Dateien auf dem Server werden beim Import übersprungen.
+function BackupSection({ onRestored }: { onRestored: () => void }) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+
+  const doExport = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const data = await api.exportJson();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `vaultgrid-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setMessage({ kind: "ok", text: "Backup heruntergeladen." });
+    } catch (e) {
+      setMessage({ kind: "err", text: `Export fehlgeschlagen: ${e instanceof Error ? e.message : e}` });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const doImport = async (file: File) => {
+    const confirmed = window.confirm(
+      "Backup wiederherstellen?\n\n" +
+        "Das komplette AKTUELLE Inventar (Orte, Möbel, Fächer, Items, Tags, Verlauf) wird dabei GELÖSCHT und durch den Inhalt der Datei ersetzt.\n\n" +
+        "Auf dem Server wird vorher automatisch ein Pre-Restore-Backup angelegt."
+    );
+    if (!confirmed) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const data = JSON.parse(await file.text());
+      const res = await api.importJson(data);
+      setMessage({
+        kind: "ok",
+        text:
+          `Wiederhergestellt: ${res.locations} Orte, ${res.furniture} Möbel, ${res.items} Items` +
+          (res.skipped_images > 0
+            ? `, ${res.skipped_images} Bild(er) fehlten und wurden übersprungen`
+            : "") +
+          ` · Pre-Restore-Backup: ${res.pre_restore_backup}`,
+      });
+      onRestored();
+    } catch (e) {
+      setMessage({ kind: "err", text: `Wiederherstellung fehlgeschlagen: ${e instanceof Error ? e.message : e}` });
+    } finally {
+      setBusy(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  };
+
+  return (
+    <section className="mt-6">
+      <h3 className="mb-2 font-bold">💾 Sicherung</h3>
+      <div className="rounded-xl bg-white p-4 shadow-sm dark:bg-slate-900">
+        <p className="mb-3 text-sm text-slate-500 dark:text-slate-400">
+          Die JSON-Datei enthält Orte, Möbel, Fächer, Items, Tags und Attribute — keine Bilddateien.
+          Bilder werden nur wiederhergestellt, wenn sie auf dem Server noch vorhanden sind.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={doExport}
+            disabled={busy}
+            className="rounded-lg bg-vault-800 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 dark:bg-sky-600"
+          >
+            ⬇️ Backup herunterladen
+          </button>
+          <button
+            onClick={() => fileRef.current?.click()}
+            disabled={busy}
+            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold disabled:opacity-50 dark:border-slate-600"
+          >
+            ⤴️ Aus Backup wiederherstellen…
+          </button>
+        </div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void doImport(f);
+          }}
+        />
+        {message && (
+          <p
+            className={`mt-3 whitespace-pre-line text-sm ${
+              message.kind === "ok"
+                ? "text-green-700 dark:text-green-400"
+                : "text-red-600 dark:text-red-400"
+            }`}
+          >
+            {message.text}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
 
 function LocationView({
   locationId,

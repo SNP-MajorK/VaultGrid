@@ -11,7 +11,7 @@ Selbst gehostetes, lokales Hausinventar-System: erfasse und finde Gegenstände b
 - 📋 **Duplizieren** — Mengen in Einzelstücke aufteilen; Fotos und Infos werden mitkopiert
 - 🕘 **Item-Historie** — Timeline pro Item: erfasst, bearbeitet, umgezogen, verliehen/zurück, dupliziert — mit Relativzeit
 - 🧾 **Kaufdatum & Garantie** — Kauf-Infos pro Item, berechnetes Garantie-Ablaufdatum mit statusfarbiger Anzeige
-- 🔍 **Suche, Backup & Dark Mode** — Volltextsuche über alles (inkl. Attribute), JSON-Export, helles/dunkles Design
+- 🔍 **Suche, Backup & Dark Mode** — Volltextsuche über alles (inkl. Attribute), JSON-Export & -Restore, helles/dunkles Design
 
 ## Tech-Stack
 
@@ -70,6 +70,7 @@ VaultGrid/
   Originale werden auf max. 2048 px (lange Kante, per `ORIG_MAX_SIZE` einstellbar)
   verkleinert und als JPEG (Qualität 85) gespeichert; animierte GIFs bleiben unverändert.
 - `GET /api/v1/export/json` — Vollexport (Orte, Möbel, Slots, Items inkl. Pfade, Tags, Attribute, Bilder-Metadaten).
+- `POST /api/v1/import/json` — Restore aus einer Export-Datei: Voll-Ersatz in einer Transaktion (bei Fehlern Rollback), mit Pre-Restore-Backup; fehlende Bilddateien werden übersprungen.
 - `GET /api/v1/items/{id}/events` — Item-Historie (Audit-Log), neuestes zuerst.
 - Löschschutz: Orte/Möbel/Fächer mit Items darin lassen sich nicht löschen (HTTP 409).
   Bei Orten zählt der ganze Teilbaum (Unterorte, deren Möbel und Fächer).
@@ -145,6 +146,31 @@ also nie leer. Die Einträge liegen in der lokalen Datenbank
 (Tabelle `item_events`) und verschwinden mit dem Item.
 
 - API: `GET /api/v1/items/{id}/events` — alle Ereignisse, neuestes zuerst.
+
+## 💾 Backup & Restore (JSON)
+
+In den **Einstellungen (⚙️)** gibt es die Sektion **„💾 Sicherung\"**:
+
+- **⬇️ Backup herunterladen** — lädt das komplette Inventar (Orte, Möbel,
+  Fächer, Items, Tags, Attribute, Verlauf) als JSON-Datei herunter.
+- **⤴️ Aus Backup wiederherstellen** — spielt eine solche Datei wieder ein.
+  **Achtung:** Das ist ein *Voll-Ersatz* — das gesamte aktuelle Inventar wird
+  dabei gelöscht und durch den Inhalt der Datei ersetzt. Der Server legt
+  vorher automatisch ein Pre-Restore-Backup unter `uploads/backups/` ab
+  (`pre-restore-<Zeitstempel>.json`).
+
+Hinweise:
+
+- Bilddateien sind **nicht** in der JSON-Datei enthalten (sie liegen in
+  `UPLOAD_DIR`). Beim Restore werden Bilder nur neu verknüpft, wenn die
+  Dateien auf dem Server noch existieren — fehlende Dateien werden
+  übersprungen und in der Antwort gemeldet.
+- Der Import prüft die Datei (`app: "vaultgrid"` + Version), **bevor** er
+  etwas ändert — fremde oder kaputte Dateien werden abgelehnt, ohne dass
+  etwas passiert.
+- Der Restore läuft in einer einzigen Transaktion: Bei Fehlern wird alles
+  zurückgerollt (alles oder nichts); die Original-IDs bleiben erhalten.
+- API: `POST /api/v1/import/json` mit dem Export-JSON als Body.
 
 ## 🧾 Kaufdatum & Garantie
 
