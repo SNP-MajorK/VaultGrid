@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api } from "../api";
 import AttributeEditor, { cleanAttrs, type AttrRow } from "../AttributeEditor";
-import type { Furniture, Item, LocationTree, Slot, Tag } from "../types";
+import { SLOT_TYPE_LABEL } from "../types";
+import type { Furniture, Item, LocationTree, Slot, SlotType, Tag } from "../types";
 
 export interface CapturePreset {
   location_id?: number;
@@ -44,7 +45,7 @@ export default function CapturePage({
   const [created, setCreated] = useState<Item | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  const tree = useTree();
+  const [tree, refreshTree] = useTree();
 
   // Ort bestimmen: Preset > zuletzt benutzt
   useEffect(() => {
@@ -313,6 +314,7 @@ export default function CapturePage({
       {pickerOpen && (
         <PlacePicker
           tree={tree}
+          refreshTree={refreshTree}
           onSelect={(p) => {
             setPlace(p);
             setPickerOpen(false);
@@ -329,14 +331,16 @@ export default function CapturePage({
 type PickerLevel =
   | { kind: "location"; id: number | null; name: string } // null = Wurzel (Haus)
   | { kind: "furniture"; id: number; name: string }
-  | { kind: "slot"; id: number; name: string };
+  | { kind: "slot"; id: number; name: string; furniture_id: number };
 
 function PlacePicker({
   tree,
+  refreshTree,
   onSelect,
   onClose,
 }: {
   tree: LocationTree[] | null;
+  refreshTree: () => void;
   onSelect: (p: PlaceChoice) => void;
   onClose: () => void;
 }) {
@@ -347,6 +351,14 @@ function PlacePicker({
   const [furniture, setFurniture] = useState<Furniture[]>([]);
   const [slots, setSlots] = useState<Slot[]>([]);
 
+  // Neu-anlegen direkt aus dem Picker (ohne den Erfassungsfluss abzubrechen)
+  const [creating, setCreating] = useState<null | "location" | "furniture" | "slot">(null);
+  const [newName, setNewName] = useState("");
+  const [newType, setNewType] = useState<SlotType>("compartment");
+  const [createErr, setCreateErr] = useState<string | null>(null);
+  const [createBusy, setCreateBusy] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+
   useEffect(() => {
     if (top.kind === "location" && top.id != null) {
       api.furniture(top.id).then(setFurniture).catch(() => setFurniture([]));
@@ -355,7 +367,7 @@ function PlacePicker({
     } else if (top.kind === "slot") {
       api.childSlots(top.id).then(setSlots).catch(() => setSlots([]));
     }
-  }, [top]);
+  }, [top, reloadKey]);
 
   const childLocations =
     top.kind === "location"
@@ -365,6 +377,56 @@ function PlacePicker({
       : [];
 
   const push = (l: PickerLevel) => setStack((s) => [...s, l]);
+
+  const startCreate = (what: "location" | "furniture" | "slot") => {
+    setCreating(what);
+    setNewName("");
+    setNewType("compartment");
+    setCreateErr(null);
+  };
+
+  const submitCreate = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim() || creating == null || createBusy) return;
+    setCreateBusy(true);
+    setCreateErr(null);
+    try {
+      if (creating === "location") {
+        const loc = await api.createLocation({
+          name: newName.trim(),
+          parent_id: top.kind === "location" ? top.id : null,
+        });
+        refreshTree();
+        // Direkt in den neuen Ort springen: "Hier ablegen" oder Möbel anlegen
+        push({ kind: "location", id: loc.id, name: loc.name });
+      } else if (creating === "furniture" && top.kind === "location" && top.id != null) {
+        await api.createFurniture({ location_id: top.id, name: newName.trim() });
+        setReloadKey((k) => k + 1); // Möbelliste unter aktuellem Ort neu laden
+      } else if (creating === "slot" && top.kind === "furniture") {
+        await api.createSlot({
+          furniture_id: top.id,
+          parent_slot_id: null,
+          name: newName.trim(),
+          slot_type: newType,
+        });
+        setReloadKey((k) => k + 1);
+      } else if (creating === "slot" && top.kind === "slot") {
+        await api.createSlot({
+          furniture_id: top.furniture_id,
+          parent_slot_id: top.id,
+          name: newName.trim(),
+          slot_type: newType,
+        });
+        setReloadKey((k) => k + 1);
+      }
+      setCreating(null);
+      setNewName("");
+    } catch (err: any) {
+      setCreateErr(String(err.message ?? err));
+    } finally {
+      setCreateBusy(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-40 flex flex-col bg-white dark:bg-slate-900">
@@ -437,7 +499,14 @@ function PlacePicker({
             {slots.map((s) => (
               <li key={s.id}>
                 <button
-                  onClick={() => push({ kind: "slot", id: s.id, name: s.name })}
+                  onClick={() =>
+                    push({
+                      kind: "slot",
+                      id: s.id,
+                      name: s.name,
+                      furniture_id: top.kind === "furniture" ? top.id : top.furniture_id,
+                    })
+                  }
                   className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 text-left"
                 >
                   {slotEmoji(s.slot_type)} {s.name}
@@ -451,8 +520,100 @@ function PlacePicker({
                 </button>
               </li>
             ))}
-            {slots.length === 0 && <p className="p-2 text-sm text-slate-400 dark:text-slate-500">Keine Fächer (bisher). Leere Ebene ist ok — über „Hier ablegen“ nicht möglich, erst Fach anlegen (Tab Orte).</p>}
+            {slots.length === 0 && (
+              <p className="p-2 text-sm text-slate-400 dark:text-slate-500">
+                Keine Fächer (bisher) — über „＋ Neu“ unten direkt anlegen.
+              </p>
+            )}
           </ul>
+        )}
+      </div>
+
+      {/* ActionBar: neuen Ablageort anlegen, ohne den Erfassungsfluss abzubrechen */}
+      <div className="border-t border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
+        {creating == null ? (
+          <div className="flex gap-2">
+            {top.kind === "location" && (
+              <button
+                onClick={() => startCreate("location")}
+                className="flex-1 rounded-xl border border-dashed border-vault-700 py-2.5 text-sm font-medium text-vault-700 dark:border-sky-500 dark:text-sky-300"
+              >
+                ＋ Neuer Ort
+              </button>
+            )}
+            {top.kind === "location" && top.id != null && (
+              <button
+                onClick={() => startCreate("furniture")}
+                className="flex-1 rounded-xl border border-dashed border-vault-700 py-2.5 text-sm font-medium text-vault-700 dark:border-sky-500 dark:text-sky-300"
+              >
+                ＋ Neues Möbel
+              </button>
+            )}
+            {top.kind === "furniture" && (
+              <button
+                onClick={() => startCreate("slot")}
+                className="flex-1 rounded-xl border border-dashed border-vault-700 py-2.5 text-sm font-medium text-vault-700 dark:border-sky-500 dark:text-sky-300"
+              >
+                ＋ Neues Fach
+              </button>
+            )}
+            {top.kind === "slot" && (
+              <button
+                onClick={() => startCreate("slot")}
+                className="flex-1 rounded-xl border border-dashed border-vault-700 py-2.5 text-sm font-medium text-vault-700 dark:border-sky-500 dark:text-sky-300"
+              >
+                ＋ Neues Unterfach
+              </button>
+            )}
+          </div>
+        ) : (
+          <form onSubmit={submitCreate} className="space-y-2">
+            <div className="flex gap-2">
+              <input
+                autoFocus
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-base outline-none focus:border-vault-700 focus:ring-2 focus:ring-vault-700/20 dark:border-slate-600 dark:focus:border-sky-400 dark:focus:ring-sky-400/20"
+                placeholder={
+                  creating === "location"
+                    ? "Name des neuen Ortes, z. B. Keller"
+                    : creating === "furniture"
+                      ? "Name des Möbels, z. B. Wandschrank"
+                      : "Name des neuen Fachs, z. B. Schublade 3"
+                }
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+              />
+              {creating === "slot" && (
+                <select
+                  className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-base dark:border-slate-600 dark:bg-slate-900"
+                  value={newType}
+                  onChange={(e) => setNewType(e.target.value as SlotType)}
+                >
+                  {(Object.keys(SLOT_TYPE_LABEL) as SlotType[]).map((t) => (
+                    <option key={t} value={t}>
+                      {SLOT_TYPE_LABEL[t]}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+            {createErr && <p className="text-sm text-red-600 dark:text-red-400">{createErr}</p>}
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                disabled={createBusy || !newName.trim()}
+                className="flex-1 rounded-xl bg-vault-800 py-2.5 font-semibold text-white disabled:opacity-40 dark:bg-sky-600"
+              >
+                {createBusy ? "Lege an …" : "Anlegen"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setCreating(null)}
+                className="rounded-xl border border-slate-300 px-4 py-2.5 dark:border-slate-600"
+              >
+                Abbrechen
+              </button>
+            </div>
+          </form>
         )}
       </div>
     </div>
@@ -461,7 +622,7 @@ function PlacePicker({
 
 // ---------- Helfer ----------
 
-function useTree(): LocationTree[] | null {
+function useTree(): [LocationTree[] | null, () => void] {
   const [tree, setTree] = useState<LocationTree[] | null>(null);
   useEffect(() => {
     let timer: number;
@@ -481,7 +642,11 @@ function useTree(): LocationTree[] | null {
       window.clearTimeout(timer);
     };
   }, []);
-  return tree;
+  // Nach dem Anlegen eines neuen Ortes im Picker: Baum neu laden
+  const refresh = () => {
+    api.locationTree().then(setTree).catch(() => {});
+  };
+  return [tree, refresh];
 }
 
 function findLoc(nodes: LocationTree[], id: number): LocationTree | null {

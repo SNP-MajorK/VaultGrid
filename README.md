@@ -61,6 +61,9 @@ VaultGrid/
 - `GET /api/v1/export/json` — Vollexport (Orte, Möbel, Slots, Items inkl. Pfade, Tags, Attribute, Bilder-Metadaten).
 - Löschschutz: Orte/Möbel/Fächer mit Items darin lassen sich nicht löschen (HTTP 409).
   Bei Orten zählt der ganze Teilbaum (Unterorte, deren Möbel und Fächer).
+- Beim Erfassen (📸 + Neu) lässt sich der Lagerort im „Ort wählen“-Picker **direkt neu
+  anlegen** — neuer Ort, neues Möbel, neues Fach bzw. Unterfach — ohne den Erfassungs-
+  vorgang abzubrechen; sämtliche Ebenen stehen danach sofort zur Auswahl bereit.
 - Invariante: `Item.location_id` ist immer der Ort des Fachs (bzw. des direkten Ortes);
   Migration `0003_backfill_loc` ergänzt fehlende Werte aus dem Bestand.
 
