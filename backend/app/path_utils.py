@@ -61,6 +61,36 @@ def item_path_str(db: Session, item: Item) -> str:
     return " > ".join(item_path_segments(db, item))
 
 
+def item_path_targets(db: Session, item: Item) -> list[dict]:
+    """Vollständiger Pfad als klickbare Ziele: [{kind: l|f|s, id, name}].
+
+    Gespiegelt zu item_path_segments — gleiche Reihenfolge, nur mit Typ und
+    ID pro Segment, damit die Item-Seite die Brotkrümelpfade verlinken kann
+    (Deep-Link in die Ortsansicht, wie bei QR-Codes).
+    """
+    targets: list[dict] = []
+    if item.slot_id:
+        slot = db.get(Slot, item.slot_id)
+        if slot:
+            furn = db.get(Furniture, slot.furniture_id)
+            for loc in location_chain(db, furn.location_id if furn else None):
+                targets.append({"kind": "l", "id": loc.id, "name": loc.name})
+            if furn:
+                targets.append({"kind": "f", "id": furn.id, "name": furn.name})
+            for s in slot_chain(db, slot.id):
+                targets.append({"kind": "s", "id": s.id, "name": s.name})
+    elif item.furniture_id:
+        furn = db.get(Furniture, item.furniture_id)
+        if furn:
+            for loc in location_chain(db, furn.location_id):
+                targets.append({"kind": "l", "id": loc.id, "name": loc.name})
+            targets.append({"kind": "f", "id": furn.id, "name": furn.name})
+    elif item.location_id:
+        for loc in location_chain(db, item.location_id):
+            targets.append({"kind": "l", "id": loc.id, "name": loc.name})
+    return targets
+
+
 def slot_path_segments(db: Session, slot: Slot) -> list[str]:
     furn = db.get(Furniture, slot.furniture_id)
     segments: list[str] = []

@@ -13,12 +13,15 @@ export default function ItemPage({
   onBack,
   onChanged,
   onOpen,
+  openPlaces,
 }: {
   itemId: number;
   onBack: () => void;
   onChanged: () => void;
   /** Nach dem Duplizieren direkt zum ersten neuen Item navigieren. */
   onOpen?: (id: number) => void;
+  /** Deep-Link in die Ortsansicht — für klickbare Brotkrümel im Pfad. */
+  openPlaces?: (kind: "l" | "f" | "s", id: number) => void;
 }) {
   const [item, setItem] = useState<Item | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -313,8 +316,26 @@ export default function ItemPage({
       <button onClick={onBack} className="text-vault-700 dark:text-sky-300">← Zurück</button>
 
       <h2 className="mt-2 text-xl font-bold">{item.name}</h2>
+      {/* Pfad als Brotkrümel: jedes Segment verlinkt in die Ortsansicht und
+          zeigt, was an dieser Stelle liegt (QR-Deep-Link-Logik, l/f/s). */}
       <p className="mt-1 text-sm font-medium text-vault-700 dark:text-sky-300">
-        📍 {item.path_str || "Kein Ort hinterlegt"}
+        📍{" "}
+        {item.path_targets && item.path_targets.length > 0 && openPlaces ? (
+          item.path_targets.map((t, i) => (
+            <span key={`${t.kind}${t.id}`}>
+              {i > 0 && <span className="text-slate-400 dark:text-slate-500"> &gt; </span>}
+              <button
+                onClick={() => openPlaces(t.kind, t.id)}
+                className="underline decoration-dotted underline-offset-2 hover:text-vault-900 dark:hover:text-sky-100"
+                title={`Zeigen, was hier liegt: ${t.name}`}
+              >
+                {t.name}
+              </button>
+            </span>
+          ))
+        ) : (
+          item.path_str || "Kein Ort hinterlegt"
+        )}
       </p>
 
       {item.lent_at && !editing && (

@@ -229,6 +229,14 @@ class ItemUpdate(BaseModel):
     _norm_purchase_text = field_validator("order_number", "purchase_location", mode="after")(_norm_text)
 
 
+class PathTarget(BaseModel):
+    """Ein Segment des Item-Pfads, das in der Ortsansicht verlinkt werden kann."""
+
+    kind: str  # "l" (Ort), "f" (Möbel), "s" (Fach)
+    id: int
+    name: str
+
+
 class ItemOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
@@ -252,6 +260,7 @@ class ItemOut(BaseModel):
     tags: list[str] = []
     path: list[str] = []
     path_str: str = ""
+    path_targets: list[PathTarget] = []
     images: list[ImageOut] = []
     attributes: list[ItemAttributeOut] = []
 

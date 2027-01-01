@@ -71,6 +71,8 @@ export interface Item {
   attributes: ItemAttribute[];
   path: string[];
   path_str: string;
+  /** Pfad-Segmente mit Typ+ID — klickbar in der Item-Seite (Optional:_altere Backends). */
+  path_targets?: { kind: "l" | "f" | "s"; id: number; name: string }[];
   images: ItemImage[];
 }
 

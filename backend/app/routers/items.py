@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, selectinload
 from .. import models, schemas
 from ..config import UPLOAD_DIR
 from ..database import get_db
-from ..path_utils import item_path_segments, item_path_str
+from ..path_utils import item_path_segments, item_path_str, item_path_targets
 from ..thumbnails import delete_files
 from .images import image_out
 
@@ -74,6 +74,7 @@ def _to_out(db: Session, item: models.Item) -> schemas.ItemOut:
     out.tags = sorted(t.name for t in item.tags)
     out.path = item_path_segments(db, item)
     out.path_str = " > ".join(out.path)
+    out.path_targets = [schemas.PathTarget(**t) for t in item_path_targets(db, item)]
     out.images = [image_out(img) for img in item.images]
     return out
 
