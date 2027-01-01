@@ -1,4 +1,4 @@
-"""Bild-Upload: Originale + WebP-Thumbnails unterhalb von UPLOAD_DIR."""
+"""Bild-Upload: verkleinerte Originale + WebP-Thumbnails unterhalb von UPLOAD_DIR."""
 
 import io
 import os
@@ -6,7 +6,7 @@ import uuid
 
 from PIL import Image, ImageOps
 
-from .config import THUMB_MAX_SIZE, UPLOAD_DIR
+from .config import ORIG_MAX_SIZE, ORIG_QUALITY, THUMB_MAX_SIZE, UPLOAD_DIR
 
 ALLOWED_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"}
 SAFE_EXT = ".jpg"
@@ -21,7 +21,11 @@ def _dirs() -> tuple[str, str]:
 
 
 def store_image(data: bytes) -> tuple[str, str]:
-    """Speichert Original + WebP-Thumbnail. Gibt relative Pfade (rel. zu UPLOAD_DIR) zurück."""
+    """Speichert Original + WebP-Thumbnail. Gibt relative Pfade (rel. zu UPLOAD_DIR) zurück.
+
+    Nicht animierte Bilder werden auf ORIG_MAX_SIZE (lange Kante) verkleinert und
+    als JPEG (ORIG_QUALITY) gespeichert; Animationen (GIFs) bleiben unverändert.
+    """
     try:
         img = Image.open(io.BytesIO(data))
         img.load()
@@ -34,12 +38,26 @@ def store_image(data: bytes) -> tuple[str, str]:
 
     orig_dir, thumb_dir = _dirs()
     base = uuid.uuid4().hex
-    ext = SAFE_EXT if fmt == "jpeg" else ("." + fmt)
 
-    # Original normalisieren (EXIF-Orientierung) und speichern
-    img = ImageOps.exif_transpose(img)
-    orig_rel = os.path.join("originals", base + ext)
-    img.save(os.path.join(UPLOAD_DIR, orig_rel), optimize=True)
+    if getattr(img, "is_animated", False):
+        # Animationen nicht neu encodieren (würde sie zerstören) — Original unverändert speichern
+        ext = SAFE_EXT if fmt == "jpeg" else "." + fmt
+        orig_rel = os.path.join("originals", base + ext)
+        with open(os.path.join(UPLOAD_DIR, orig_rel), "wb") as fh:
+            fh.write(data)
+    else:
+        # Original verkleinern (inkl. EXIF-Orientierung) und als JPEG speichern
+        img = ImageOps.exif_transpose(img)
+        img.thumbnail((ORIG_MAX_SIZE, ORIG_MAX_SIZE), Image.LANCZOS)
+        if img.mode in {"P", "RGBA", "LA", "CMYK"}:
+            rgba = img.convert("RGBA")
+            flat = Image.new("RGB", rgba.size, (255, 255, 255))
+            flat.paste(rgba, mask=rgba.split()[-1])
+            img = flat
+        else:
+            img = img.convert("RGB")
+        orig_rel = os.path.join("originals", base + SAFE_EXT)
+        img.save(os.path.join(UPLOAD_DIR, orig_rel), "JPEG", quality=ORIG_QUALITY, optimize=True, progressive=True)
 
     # Thumbnail: max. THUMB_MAX_SIZE Kantenlänge, WebP
     thumb_img = img.convert("RGB") if img.mode in {"P", "RGBA", "LA", "CMYK"} else img

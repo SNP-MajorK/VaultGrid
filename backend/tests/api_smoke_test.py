@@ -107,6 +107,19 @@ if r.status_code == 201:
     f = c.get(HOST + img["url"])
     check("original abrufbar", f.status_code == 200 and len(f.content) > 100, str(f.status_code))
 
+# 8b) Original wird verkleinert: 3000x2000 -> lange Kante max. 2048 (ORIG_MAX_SIZE)
+big = io.BytesIO()
+Image.new("RGB", (3000, 2000), (40, 120, 200)).save(big, "JPEG")
+r = c.post(f"{V1}/images/upload/{kostuem}", files={"files": ("gross.jpg", big.getvalue(), "image/jpeg")})
+shrink_ok = r.status_code == 201
+detail = r.text[:200]
+if shrink_ok:
+    gf = c.get(HOST + r.json()[0]["url"])
+    gw, gh = Image.open(io.BytesIO(gf.content)).size
+    shrink_ok = gf.status_code == 200 and max(gw, gh) <= 2048
+    detail = f"gespeichert: {gw}x{gh}"
+check("upload: Original wird auf max. 2048px verkleinert", shrink_ok, detail)
+
 # 9) Suche liefert Thumbnail
 r = c.get(f"{V1}/search", params={"q": "Smoke-Kostüm"})
 res = r.json()["results"]

@@ -55,6 +55,8 @@ VaultGrid/
   der Reihenfolge db → backend → frontend.
 - `POST /api/v1/images/upload/{item_id}` — Multi-Upload (multipart, max 15 MB/Datei,
   max 10 Dateien), legt WebP-Thumbnails (max 400 px) unter `UPLOAD_DIR` ab.
+  Originale werden auf max. 2048 px (lange Kante, per `ORIG_MAX_SIZE` einstellbar)
+  verkleinert und als JPEG (Qualität 85) gespeichert; animierte GIFs bleiben unverändert.
 - `GET /api/v1/export/json` — Vollexport (Orte, Möbel, Slots, Items inkl. Pfade, Tags, Bilder-Metadaten).
 - Löschschutz: Orte/Möbel/Fächer mit Items darin lassen sich nicht löschen (HTTP 409).
   Bei Orten zählt der ganze Teilbaum (Unterorte, deren Möbel und Fächer).
