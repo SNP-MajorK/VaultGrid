@@ -772,6 +772,8 @@ function SlotView({
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState("");
+  const [editType, setEditType] = useState<SlotType>("compartment");
+  const [editCode, setEditCode] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const reload = useCallback(() => {
@@ -787,12 +789,16 @@ function SlotView({
   }, [slotId]);
   useEffect(reload, [reload]);
 
-  const rename = async () => {
+  const save = async () => {
     const v = editName.trim();
-    setEditing(false);
-    if (!v || v === slot?.name) return;
+    if (!v) return;
     try {
-      await api.updateSlot(slotId, { name: v });
+      await api.updateSlot(slotId, {
+        name: v,
+        slot_type: editType,
+        code: editCode.trim() || null,
+      });
+      setEditing(false);
       reload();
     } catch (e: any) {
       setError(String(e.message ?? e));
@@ -816,20 +822,45 @@ function SlotView({
       {slot && (
         <div className="mb-3 rounded-xl bg-white dark:bg-slate-900 p-3 shadow-sm">
           {editing ? (
-            <div className="flex gap-1.5">
+            <div className="space-y-2">
               <input
                 autoFocus
-                className="min-w-0 flex-1 rounded-lg border border-slate-300 dark:border-slate-600 px-2 py-1.5 text-sm"
-                defaultValue={slot.name}
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-600 px-2 py-1.5 text-sm"
+                placeholder="Name"
+                value={editName}
                 onChange={(e) => setEditName(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") rename();
+                  if (e.key === "Enter") save();
                   if (e.key === "Escape") setEditing(false);
                 }}
               />
-              <button onClick={rename} className="rounded-lg bg-vault-800 dark:bg-sky-600 px-2.5 text-sm text-white">
-                OK
-              </button>
+              <div className="flex gap-2">
+                <select
+                  className="flex-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2 py-1.5 text-sm"
+                  value={editType}
+                  onChange={(e) => setEditType(e.target.value as SlotType)}
+                >
+                  {(Object.keys(SLOT_TYPE_LABEL) as SlotType[]).map((t) => (
+                    <option key={t} value={t}>
+                      {SLOT_TYPE_LABEL[t]}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  className="flex-1 rounded-lg border border-slate-300 dark:border-slate-600 px-2 py-1.5 text-sm"
+                  placeholder="Code (optional)"
+                  value={editCode}
+                  onChange={(e) => setEditCode(e.target.value)}
+                />
+              </div>
+              <div className="flex gap-2">
+                <button onClick={save} disabled={!editName.trim()} className="rounded-lg bg-vault-800 dark:bg-sky-600 px-3 py-1.5 text-sm text-white disabled:opacity-40">
+                  Speichern
+                </button>
+                <button onClick={() => setEditing(false)} className="rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-1.5 text-sm">
+                  Abbrechen
+                </button>
+              </div>
             </div>
           ) : (
             <>
@@ -837,14 +868,17 @@ function SlotView({
                 {slotIcon(slot.slot_type)} {slot.name}
                 {slot.code && <span className="ml-2 text-xs font-normal text-slate-400 dark:text-slate-500">[{slot.code}]</span>}
               </p>
+              <p className="text-xs text-slate-400 dark:text-slate-500">Typ: {SLOT_TYPE_LABEL[slot.slot_type]}</p>
               <div className="mt-1.5 flex items-center gap-3 border-t border-slate-100 dark:border-slate-800 pt-1.5 text-xs text-vault-700 dark:text-sky-300">
                 <button
                   onClick={() => {
                     setEditName(slot.name);
+                    setEditType(slot.slot_type);
+                    setEditCode(slot.code ?? "");
                     setEditing(true);
                   }}
                 >
-                  ✏️ Umbenennen
+                  ✏️ Bearbeiten
                 </button>
                 <button onClick={() => showQr("s", slotId, slot.name)} className="ml-auto" title="QR-Label">
                   🏷️

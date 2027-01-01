@@ -64,6 +64,9 @@ VaultGrid/
 - Beim Erfassen (📸 + Neu) lässt sich der Lagerort im „Ort wählen“-Picker **direkt neu
   anlegen** — neuer Ort, neues Möbel, neues Fach bzw. Unterfach — ohne den Erfassungs-
   vorgang abzubrechen; sämtliche Ebenen stehen danach sofort zur Auswahl bereit.
+- Fächer sind nachträglich bearbeitbar (Einstellungen → Ort → Möbel → Fach antippen →
+  ✏️ Bearbeiten): Name, Typ (Boden/Schublade/Karton/Fach) und Code lassen sich jederzeit
+  ändern — z. B. ein angelegtes „Fach“ später zu einem „Boden“ machen.
 - Invariante: `Item.location_id` ist immer der Ort des Fachs (bzw. des direkten Ortes);
   Migration `0003_backfill_loc` ergänzt fehlende Werte aus dem Bestand.
 
