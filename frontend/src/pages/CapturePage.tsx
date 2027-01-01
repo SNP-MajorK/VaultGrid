@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api } from "../api";
 import AttributeEditor, { cleanAttrs, type AttrRow } from "../AttributeEditor";
+import { fmtDate, plusMonths } from "../dates";
 import { preloadModels, removeBackground } from "../bgRemoval";
 import TagInput from "../TagInput";
 import { SLOT_TYPE_LABEL } from "../types";
@@ -45,6 +46,12 @@ export default function CapturePage({
   const [attrs, setAttrs] = useState<AttrRow[]>([]);
   const [attrKeys, setAttrKeys] = useState<string[]>([]);
   const [showAttrs, setShowAttrs] = useState(false);
+  // Kauf-/Garantie-Infos (optional, direkt bei der Erfassung)
+  const [showPurchase, setShowPurchase] = useState(false);
+  const [purchaseDate, setPurchaseDate] = useState("");
+  const [warrantyMonths, setWarrantyMonths] = useState("");
+  const [orderNumber, setOrderNumber] = useState("");
+  const [purchaseLocation, setPurchaseLocation] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [cutouts, setCutouts] = useState<(CutoutState | null)[]>([]);
   const [preferCutout, setPreferCutout] = useState<boolean[]>([]);
@@ -115,6 +122,11 @@ export default function CapturePage({
     setTagList([]);
     setAttrs([]);
     setShowAttrs(false);
+    setPurchaseDate("");
+    setWarrantyMonths("");
+    setOrderNumber("");
+    setPurchaseLocation("");
+    setShowPurchase(false);
     setFiles([]);
     setCutouts([]);
     setPreferCutout([]);
@@ -175,6 +187,13 @@ export default function CapturePage({
     }
   };
 
+  // Live-Vorschau des Garantie-Ablaufs beim Erfassen (gleiche Logik wie
+  // im Backend und auf der Item-Seite: src/dates.ts)
+  const wmCap = parseInt(warrantyMonths, 10);
+  const captureExpires =
+    purchaseDate && Number.isFinite(wmCap) && wmCap > 0 ? plusMonths(purchaseDate, wmCap) : null;
+  const purchaseFilled = [purchaseDate, orderNumber.trim(), purchaseLocation.trim(), warrantyMonths.trim()].filter(Boolean).length;
+
   const submit = async () => {
     if (!name.trim() || !place) return;
     setBusy(true);
@@ -190,6 +209,11 @@ export default function CapturePage({
         furniture_id: place.kind === "furniture" ? place.id : null,
         tags: tagList,
         attributes: cleanAttrs(attrs),
+        // Kauf-/Garantie-Infos (alle optional; leere Felder => null)
+        purchase_date: purchaseDate || null,
+        order_number: orderNumber.trim() || null,
+        purchase_location: purchaseLocation.trim() || null,
+        warranty_months: Number.isFinite(wmCap) && wmCap > 0 ? wmCap : null,
       });
       if (files.length > 0) {
         // Freigestellte Fotos als Freistellung (PNG mit Transparenz)
@@ -403,6 +427,70 @@ export default function CapturePage({
           {showAttrs && (
             <div className="mt-2">
               <AttributeEditor rows={attrs} onChange={setAttrs} suggestions={attrKeys} />
+            </div>
+          )}
+        </div>
+
+        {/* Kaufdatum/Garantie, eingeklappt */}
+        <div>
+          <button
+            onClick={() => setShowPurchase((v) => !v)}
+            className="flex w-full items-center justify-between rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-left text-sm font-medium text-slate-600 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-300"
+          >
+            <span>
+              🧾 Kauf &amp; Garantie
+              {purchaseFilled > 0 && ` (${purchaseFilled})`}
+            </span>
+            <span>{showPurchase ? "▾" : "▸"}</span>
+          </button>
+          {showPurchase && (
+            <div className="mt-2 space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+              <div className="flex gap-3">
+                <div className="flex-1">
+                  <label className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">Kaufdatum</label>
+                  <input
+                    type="date"
+                    className={inputCls}
+                    value={purchaseDate}
+                    onChange={(e) => setPurchaseDate(e.target.value)}
+                  />
+                </div>
+                <div className="flex-1">
+                  <label className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">Garantie (Monate)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={600}
+                    placeholder="z. B. 24"
+                    className={inputCls}
+                    value={warrantyMonths}
+                    onChange={(e) => setWarrantyMonths(e.target.value)}
+                  />
+                </div>
+              </div>
+              {captureExpires && (
+                <p className="text-sm text-slate-600 dark:text-slate-300">
+                  ⏳ Garantie läuft ab: <strong>{fmtDate(captureExpires)}</strong>
+                </p>
+              )}
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">Bestellnummer (optional)</label>
+                <input
+                  className={inputCls}
+                  placeholder="z. B. Rechnungs-Nr."
+                  value={orderNumber}
+                  onChange={(e) => setOrderNumber(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">Kaufort (optional)</label>
+                <input
+                  className={inputCls}
+                  placeholder="z. B. MediaMarkt, Amazon"
+                  value={purchaseLocation}
+                  onChange={(e) => setPurchaseLocation(e.target.value)}
+                />
+              </div>
             </div>
           )}
         </div>

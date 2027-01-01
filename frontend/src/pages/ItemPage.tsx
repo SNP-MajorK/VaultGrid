@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
 import AttributeEditor, { cleanAttrs, type AttrRow } from "../AttributeEditor";
+import { fmtDate, plusMonths } from "../dates";
 import TagInput from "../TagInput";
 import type { Furniture, Item, ItemImage, LocationTree, Slot, Tag } from "../types";
 
@@ -822,25 +823,6 @@ function Row({ label, value }: { label: string; value: string }) {
       <dd className="break-words">{value}</dd>
     </div>
   );
-}
-
-/** ISO-Datum (YYYY-MM-DD) als lokales Datum formatieren — ohne
- *  Zeitzonen-Verschiebung wie bei new Date("YYYY-MM-DD") (das ist UTC). */
-function fmtDate(iso: string): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString("de-DE");
-}
-
-/** Monate auf ein ISO-Datum addieren; Tag wird ans Monatsende geklemmt
- *  (31.01. + 1 Monat = 28./29.02.) — gleiche Logik wie im Backend. */
-function plusMonths(iso: string, months: number): string | null {
-  const d = new Date(`${iso}T00:00:00`);
-  if (Number.isNaN(d.getTime()) || !months) return null;
-  const day = d.getDate();
-  d.setMonth(d.getMonth() + months);
-  if (d.getDate() < day) d.setDate(0);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
 /** Garantie-Statusbox: rot = abgelaufen, gelb = läuft in <= 60 Tagen ab,

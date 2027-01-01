@@ -114,6 +114,10 @@ export const api = {
     furniture_id?: number | null;
     tags: string[];
     attributes?: { key: string; value: string }[];
+    purchase_date?: string | null;
+    order_number?: string | null;
+    purchase_location?: string | null;
+    warranty_months?: number | null;
   }) => request<Item>("/items", jsonInit("POST", p)),
   updateItem: (id: number, p: Record<string, unknown>) =>
     request<Item>(`/items/${id}`, jsonInit("PATCH", p)),

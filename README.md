@@ -125,7 +125,8 @@ Dafür gibt es **Duplizieren**:
 ## 🧾 Kaufdatum & Garantie
 
 Zum Prüfen, **wann die Garantie abläuft**, kann jedes Item optionale Kauf-Infos
-bekommen — Item öffnen → Bearbeiten → **🧾 Kauf & Garantie**:
+bekommen — direkt bei der Erfassung (**📸 + Neu** → **🧾 Kauf & Garantie**) oder
+später am Item (Item öffnen → Bearbeiten → **🧾 Kauf & Garantie**):
 
 - **Kaufdatum** + **Garantiedauer in Monaten** (z. B. 24) — die App rechnet
   das Ablaufdatum live aus (im Formular als Vorschau sichtbar) und zeigt auf
