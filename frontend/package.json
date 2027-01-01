@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:fast": "vite build",
     "preview": "vite preview",
     "fetch:bg-models": "node scripts/fetch-bg-removal-models.mjs"
   },
