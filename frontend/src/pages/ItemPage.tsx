@@ -824,17 +824,46 @@ function flatLocs(nodes: LocationTree[], depth = 0): { id: number; label: string
 }
 
 function flatSlots(slots: Slot[]): { id: number; label: string }[] {
+  // Baumreihenfolge statt Rasterreihenfolge: Die API liefert Fächer nach
+  // Zeilen-/Spaltenposition (row_index/col_index), was im Dropdown
+  // zufällig wirkt. jetzt: Wurzeln alphabetisch, Unterfächer eingerückt
+  // direkt unter ihrem Elternfach (ebenfalls alphabetisch, numerisch:
+  // "Kiste 2" vor "Kiste 10").
   const byId = new Map(slots.map((s) => [s.id, s]));
-  const depthOf = (s: Slot) => {
-    let d = 0;
-    let cur: Slot | undefined = s;
-    while (cur?.parent_slot_id != null && byId.has(cur.parent_slot_id)) {
-      cur = byId.get(cur.parent_slot_id);
-      d++;
+  const childrenOf = new Map<number, Slot[]>();
+  const roots: Slot[] = [];
+  for (const s of slots) {
+    const pid = s.parent_slot_id;
+    if (pid != null && byId.has(pid)) {
+      const list = childrenOf.get(pid);
+      if (list) list.push(s);
+      else childrenOf.set(pid, [s]);
+    } else {
+      roots.push(s);
     }
-    return d;
+  }
+  const alpha = (a: Slot, b: Slot) => a.name.localeCompare(b.name, "de", { numeric: true });
+  const out: { id: number; label: string }[] = [];
+  const visited = new Set<number>();
+  const walk = (list: Slot[], depth: number) => {
+    for (const s of [...list].sort(alpha)) {
+      if (visited.has(s.id)) continue; // Zyklus-Schutz
+      visited.add(s.id);
+      out.push({ id: s.id, label: `${"— ".repeat(depth)}${s.name}` });
+      const kids = childrenOf.get(s.id);
+      if (kids) walk(kids, depth + 1);
+    }
   };
-  return slots.map((s) => ({ id: s.id, label: `${"— ".repeat(depthOf(s))}${s.name}` }));
+  walk(roots, 0);
+  // Auffangnetz: defekte Elternketten (Waisen/Zyklen) dürfen nicht
+  // verschwinden — ans Ende, alphabetisch, als Unterfach eingerückt.
+  if (out.length < slots.length) {
+    const seen = new Set(out.map((o) => o.id));
+    for (const s of [...slots].sort(alpha)) {
+      if (!seen.has(s.id)) out.push({ id: s.id, label: `— ${s.name}` });
+    }
+  }
+  return out;
 }
 
 function Row({ label, value }: { label: string; value: string }) {
