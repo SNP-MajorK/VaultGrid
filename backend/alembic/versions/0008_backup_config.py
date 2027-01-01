@@ -34,9 +34,12 @@ def upgrade() -> None:
         sa.Column("last_error", sa.String(length=500), nullable=True),
     )
     # Singleton-Datensatz: Konfiguration ist damit sofort bedienbar.
+    # Wichtig: "false" statt 0 - PostgreSQL lehnt Integer 0 fuer eine
+    # Boolean-Spalte ab (SQLite liess das durch, deshalb fiel der Fehler
+    # im lokalen Test nicht auf).
     op.execute(
         "INSERT INTO backup_config (id, enabled, interval_hours, keep, subfolder, last_status) "
-        "VALUES (1, 0, 24, 10, '', 'none')"
+        "VALUES (1, false, 24, 10, '', 'none')"
     )
 
 
