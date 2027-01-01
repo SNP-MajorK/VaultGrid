@@ -4,6 +4,17 @@ import type { ItemBrief, PlaceHit, Tag } from "../types";
 
 const KIND_ICON: Record<PlaceHit["kind"], string> = { l: "🏠", f: "🗄️", s: "📦" };
 
+// Letzte Suche über Seitenwechsel hinweg merken: App rendert bedingt —
+// wird ein Item aus den Treffern geöffnet, hängt SearchPage am Baum nicht
+// mehr und sein State (Query, Tag-Filter, Ergebnisse) ist weg. Ohne diese
+// Kopie wäre die Suche nach dem Zurückgehen leer und müsste neu tippen
+// werden. Auf der neuen Mount-Runde füllt der Existing-Suche-Effekt die
+// Ergebnisse dann automatisch neu.
+const lastSearch: { query: string; activeTag: string | null } = {
+  query: "",
+  activeTag: null,
+};
+
 export default function SearchPage({
   openItem,
   openPlaces,
@@ -11,9 +22,9 @@ export default function SearchPage({
   openItem: (id: number) => void;
   openPlaces: (kind: PlaceHit["kind"], id: number) => void;
 }) {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(lastSearch.query);
   const [tags, setTags] = useState<Tag[]>([]);
-  const [activeTag, setActiveTag] = useState<string | null>(null);
+  const [activeTag, setActiveTag] = useState<string | null>(lastSearch.activeTag);
   const [results, setResults] = useState<ItemBrief[] | null>(null);
   const [placeHits, setPlaceHits] = useState<PlaceHit[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -71,6 +82,13 @@ export default function SearchPage({
   useEffect(() => {
     api.tags().then(setTags).catch(() => setTags([]));
   }, []);
+
+  // Kopie für den nächsten Mount aktualisieren — läuft nach jeder
+  // Query-/Tag-Änderung, damit beim Zurückkommen der Stand erhalten ist.
+  useEffect(() => {
+    lastSearch.query = query;
+    lastSearch.activeTag = activeTag;
+  }, [query, activeTag]);
 
   useEffect(() => {
     if (query.trim() === "" && !activeTag) {
