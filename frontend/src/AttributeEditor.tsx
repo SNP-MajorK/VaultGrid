@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useMemo, useState } from "react";
 
 /** Eine Attribut-Zeile (Schlüssel-Wert-Paar) im Bearbeitungsformular. */
 export interface AttrRow {
@@ -12,7 +12,9 @@ const inputCls =
 /**
  * Editor fuer freie Schluessel-Wert-Attribute (z. B. Spannung/Stromstroeme
  * bei Netzteilen). Schluessel-Felder bekommen eine Autovervollstaendigung
- * (datalist) aus den bisher im Haushalt genutzten Schluesseln.
+ * mit Dropdown — wie bei den Tags: Beim Tippen werden bereits genutzte
+ * Schluessel angeboten (Praefix-Treffer zuerst), Enter uebernimmt den
+ * markierten Vorschlag, Pfeiltasten navigieren, Escape schliesst.
  */
 export default function AttributeEditor({
   rows,
@@ -27,7 +29,8 @@ export default function AttributeEditor({
   keyPlaceholder?: string;
   valuePlaceholder?: string;
 }) {
-  const listId = useId();
+  const [openRow, setOpenRow] = useState<number | null>(null);
+  const [highlight, setHighlight] = useState(0);
   const set = (i: number, patch: Partial<AttrRow>) =>
     onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   // Halb gefuellte Zeilen (nur Schluessel oder nur Wert) verwirft cleanAttrs
@@ -36,6 +39,37 @@ export default function AttributeEditor({
     (r) => (r.key.trim() && !r.value.trim()) || (!r.key.trim() && r.value.trim()),
   ).length;
 
+  // Vorschlaege fuer die gerade bearbeitete Zeile: wie bei den Tags gefiltert
+  // (case-insensitives Teiltreffer-Matching, Praefix zuerst, max. 8).
+  // Schluessel, die in eine ANDERE Zeile desselben Items schon stehen,
+  // entfallen — Doppelte im selben Item sind sinnlos.
+  const matches = useMemo(() => {
+    if (openRow == null || openRow >= rows.length) return [] as string[];
+    const q = rows[openRow].key.trim().toLowerCase();
+    if (!q) return [];
+    const usedElsewhere = new Set(
+      rows
+        .filter((_, j) => j !== openRow)
+        .map((r) => r.key.trim().toLowerCase())
+        .filter(Boolean),
+    );
+    const list = suggestions.filter(
+      (s) => !usedElsewhere.has(s.toLowerCase()) && s.toLowerCase().includes(q),
+    );
+    list.sort((a, b) => {
+      const ap = a.toLowerCase().startsWith(q) ? 0 : 1;
+      const bp = b.toLowerCase().startsWith(q) ? 0 : 1;
+      return ap - bp || a.localeCompare(b, "de");
+    });
+    return list.slice(0, 8);
+  }, [openRow, rows, suggestions]);
+
+  const pick = (i: number, s: string) => {
+    set(i, { key: s });
+    setOpenRow(null);
+    setHighlight(0);
+  };
+
   return (
     <div className="space-y-2">
       {rows.map((r, i) => (
@@ -43,14 +77,57 @@ export default function AttributeEditor({
           {/* Breite am Wrapper, nicht am Input: inputCls enthaelt w-full und
               wuerde ein angehaengtes w-2/5 ueberstimmen (CSS-Reihenfolge),
               wodurch das Wertefeld auf ~0 px zerdrueckt wird. */}
-          <div className="w-2/5 shrink-0">
+          <div className="relative w-2/5 shrink-0">
             <input
               className={inputCls}
-              list={listId}
               placeholder={keyPlaceholder}
               value={r.key}
-              onChange={(e) => set(i, { key: e.target.value })}
+              autoComplete="off"
+              onChange={(e) => {
+                set(i, { key: e.target.value });
+                setOpenRow(i);
+                setHighlight(0);
+              }}
+              onFocus={() => setOpenRow(i)}
+              // Verzögert schließen, damit ein Klick auf einen Vorschlag den
+              // Dropdown noch nicht beseitigt (wie bei den Tags).
+              onBlur={() => setTimeout(() => setOpenRow(null), 150)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && openRow === i && matches[highlight] != null) {
+                  e.preventDefault();
+                  pick(i, matches[highlight]);
+                } else if (e.key === "ArrowDown" && openRow === i && matches.length > 0) {
+                  e.preventDefault();
+                  setHighlight((h) => (h + 1) % matches.length);
+                } else if (e.key === "ArrowUp" && openRow === i && matches.length > 0) {
+                  e.preventDefault();
+                  setHighlight((h) => (h - 1 + matches.length) % matches.length);
+                } else if (e.key === "Escape") {
+                  setOpenRow(null);
+                }
+              }}
             />
+            {openRow === i && matches.length > 0 && (
+              <ul className="absolute z-20 mt-1 w-full overflow-hidden rounded-lg border border-slate-300 bg-white shadow-lg dark:border-slate-600 dark:bg-slate-900">
+                {matches.map((s, k) => (
+                  <li key={s}>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onMouseEnter={() => setHighlight(k)}
+                      onClick={() => pick(i, s)}
+                      className={`block w-full px-3 py-2 text-left text-base ${
+                        k === highlight
+                          ? "bg-vault-50 font-medium text-vault-800 dark:bg-sky-500/10 dark:text-sky-300"
+                          : "text-slate-700 dark:text-slate-200"
+                      }`}
+                    >
+                      {s}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
           <div className="min-w-0 flex-1">
             <input
@@ -69,11 +146,6 @@ export default function AttributeEditor({
           </button>
         </div>
       ))}
-      <datalist id={listId}>
-        {suggestions.map((s) => (
-          <option key={s} value={s} />
-        ))}
-      </datalist>
       {rows.length === 0 && (
         <p className="text-sm text-slate-400 dark:text-slate-500">
           Noch keine Attribute — z. B. Spannung „12 V“, Stromstärke „2 A“, Stecker, Polarität.
