@@ -11,6 +11,9 @@ uploads/
 # Node
 frontend/node_modules/
 frontend/dist/
+# Modell-/WASM-Dateien für die Hintergrund-Freistellung (werden vom
+# Docker-Build per scripts/fetch-bg-removal-models.mjs nachgeladen)
+frontend/public/bg-removal/
 
 # Umgebungsvariablen (Enthalt: POSTGRES_PASSWORD!)
 .env
@@ -19,3 +22,7 @@ frontend/dist/
 .idea/
 .vscode/
 Thumbs.db
+
+# Test-Artefakte (werden vom Test-Skript selbst erzeugt)
+backend/test_uploads_alpha/
+backend/test_e2e.db

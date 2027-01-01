@@ -2,3 +2,7 @@ node_modules
 dist
 .vite
 *.tsbuildinfo
+# Modell-/WASM-Dateien werden IM Container per fetch-Skript geladen
+# (Version muss zur installierten Library passen — Host-Kopien könnten
+# veraltet sein und würden die Container-Dateien überschreiben)
+public/bg-removal

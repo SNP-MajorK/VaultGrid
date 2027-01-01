@@ -23,8 +23,10 @@ def _dirs() -> tuple[str, str]:
 def store_image(data: bytes) -> tuple[str, str]:
     """Speichert Original + WebP-Thumbnail. Gibt relative Pfade (rel. zu UPLOAD_DIR) zurück.
 
-    Nicht animierte Bilder werden auf ORIG_MAX_SIZE (lange Kante) verkleinert und
-    als JPEG (ORIG_QUALITY) gespeichert; Animationen (GIFs) bleiben unverändert.
+    Nicht animierte Bilder werden auf ORIG_MAX_SIZE (lange Kante) verkleinert
+    und als JPEG (ORIG_QUALITY) gespeichert; Animationen (GIFs) bleiben
+    unverändert. Bilder MIT echter Transparenz (z. B. KI-Freistellungen) werden
+    dagegen als PNG mit Alphakanal gespeichert — der Thumbnail behält das Alpha.
     """
     try:
         img = Image.open(io.BytesIO(data))
@@ -46,21 +48,42 @@ def store_image(data: bytes) -> tuple[str, str]:
         with open(os.path.join(UPLOAD_DIR, orig_rel), "wb") as fh:
             fh.write(data)
     else:
-        # Original verkleinern (inkl. EXIF-Orientierung) und als JPEG speichern
+        # Original verkleinern (inkl. EXIF-Orientierung)
         img = ImageOps.exif_transpose(img)
         img.thumbnail((ORIG_MAX_SIZE, ORIG_MAX_SIZE), Image.LANCZOS)
-        if img.mode in {"P", "RGBA", "LA", "CMYK"}:
-            rgba = img.convert("RGBA")
-            flat = Image.new("RGB", rgba.size, (255, 255, 255))
-            flat.paste(rgba, mask=rgba.split()[-1])
-            img = flat
+        # Echte Transparenz erkennen (Alpha-Werte < 255); P mit Transparenzinfo
+        # zuerst nach RGBA konvertieren. Vollständig deckende Alphakanäle
+        # (z. B. Screenshots) bleiben wie gewohnt JPEG auf Weiß.
+        if img.mode == "P" and img.info.get("transparency") is not None:
+            img = img.convert("RGBA")
+        has_alpha = img.mode in {"RGBA", "LA", "PA"} and img.getchannel("A").getextrema()[0] < 255
+        if has_alpha:
+            orig_rel = os.path.join("originals", base + ".png")
+            img.save(os.path.join(UPLOAD_DIR, orig_rel), "PNG", optimize=True)
         else:
-            img = img.convert("RGB")
-        orig_rel = os.path.join("originals", base + SAFE_EXT)
-        img.save(os.path.join(UPLOAD_DIR, orig_rel), "JPEG", quality=ORIG_QUALITY, optimize=True, progressive=True)
+            if img.mode in {"P", "RGBA", "LA", "CMYK"}:
+                rgba = img.convert("RGBA")
+                flat = Image.new("RGB", rgba.size, (255, 255, 255))
+                flat.paste(rgba, mask=rgba.split()[-1])
+                img = flat
+            else:
+                img = img.convert("RGB")
+            orig_rel = os.path.join("originals", base + SAFE_EXT)
+            img.save(os.path.join(UPLOAD_DIR, orig_rel), "JPEG", quality=ORIG_QUALITY, optimize=True, progressive=True)
 
-    # Thumbnail: max. THUMB_MAX_SIZE Kantenlänge, WebP
-    thumb_img = img.convert("RGB") if img.mode in {"P", "RGBA", "LA", "CMYK"} else img
+    # Thumbnail: max. THUMB_MAX_SIZE Kantenlänge, WebP; Alpha bleibt erhalten,
+    # wenn das Original eines hatte
+    thumb_img = img
+    if thumb_img.mode == "CMYK":
+        thumb_img = thumb_img.convert("RGB")
+    elif thumb_img.mode == "LA":
+        thumb_img = thumb_img.convert("RGBA")
+    elif thumb_img.mode == "P":
+        thumb_img = (
+            thumb_img.convert("RGBA")
+            if thumb_img.info.get("transparency") is not None
+            else thumb_img.convert("RGB")
+        )
     thumb_img.thumbnail((THUMB_MAX_SIZE, THUMB_MAX_SIZE), Image.LANCZOS)
     thumb_rel = os.path.join("thumbs", base + ".webp")
     thumb_img.save(os.path.join(UPLOAD_DIR, thumb_rel), "WEBP", quality=82)

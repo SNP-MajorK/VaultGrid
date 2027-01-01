@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api } from "../api";
 import AttributeEditor, { cleanAttrs, type AttrRow } from "../AttributeEditor";
+import { preloadModels, removeBackground } from "../bgRemoval";
 import TagInput from "../TagInput";
 import { SLOT_TYPE_LABEL } from "../types";
 import type { Furniture, Item, LocationTree, Slot, SlotType, Tag } from "../types";
@@ -16,6 +17,12 @@ interface PlaceChoice {
   id: number;
   label: string;
 }
+
+/** Zustand der Hintergrund-Freistellung pro Foto (parallel zu `files`) */
+type CutoutState =
+  | { status: "loading"; label: string }
+  | { status: "done"; file: File; url: string }
+  | { status: "error"; message: string };
 
 const LS_KEY = "vg_last_place";
 
@@ -39,6 +46,8 @@ export default function CapturePage({
   const [attrKeys, setAttrKeys] = useState<string[]>([]);
   const [showAttrs, setShowAttrs] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
+  const [cutouts, setCutouts] = useState<(CutoutState | null)[]>([]);
+  const [preferCutout, setPreferCutout] = useState<boolean[]>([]);
   const [place, setPlace] = useState<PlaceChoice | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -96,6 +105,9 @@ export default function CapturePage({
   };
 
   const resetForm = (keepPlace: PlaceChoice | null) => {
+    cutouts.forEach((c) => {
+      if (c?.status === "done") URL.revokeObjectURL(c.url);
+    });
     setName("");
     setCode("");
     setQuantity(1);
@@ -104,11 +116,63 @@ export default function CapturePage({
     setAttrs([]);
     setShowAttrs(false);
     setFiles([]);
+    setCutouts([]);
+    setPreferCutout([]);
     setCreated(null);
     setError(null);
     setPlace(keepPlace);
     if (fileInput.current) fileInput.current.value = "";
     if (galleryInput.current) galleryInput.current.value = "";
+  };
+
+  /** Foto-Auswahl (Kamera oder Galerie) übernehmen; KI-Modelle im
+   *  Hintergrund cachen, damit der erste „Freistellen"-Klick schnell ist. */
+  const handleFiles = (list: FileList | null) => {
+    const next = Array.from(list ?? []);
+    setFiles(next);
+    setCutouts(next.map(() => null));
+    setPreferCutout(next.map(() => false));
+    if (next.length > 0) void preloadModels();
+  };
+
+  /** Hintergrund eines Fotos im Browser freistellen (On-Device-KI). */
+  const runCutout = async (i: number) => {
+    const file = files[i];
+    if (!file) return;
+    const setLoading = (label: string) =>
+      setCutouts((prev) => {
+        const n = [...prev];
+        n[i] = { status: "loading", label };
+        return n;
+      });
+    setLoading("Bild wird vorbereitet …");
+    try {
+      const f = await removeBackground(file, (p) => {
+        if (p.phase === "model" && p.ratio !== undefined) {
+          setLoading(`KI-Modell laden … ${Math.round(p.ratio * 100)} %`);
+        } else if (p.phase === "infer") {
+          setLoading("Hintergrund wird entfernt …");
+        }
+      });
+      setCutouts((prev) => {
+        const old = prev[i];
+        if (old?.status === "done") URL.revokeObjectURL(old.url);
+        const n = [...prev];
+        n[i] = { status: "done", file: f, url: URL.createObjectURL(f) };
+        return n;
+      });
+      setPreferCutout((prev) => {
+        const n = [...prev];
+        n[i] = true;
+        return n;
+      });
+    } catch (e) {
+      setCutouts((prev) => {
+        const n = [...prev];
+        n[i] = { status: "error", message: String((e as Error)?.message ?? e) };
+        return n;
+      });
+    }
   };
 
   const submit = async () => {
@@ -128,8 +192,14 @@ export default function CapturePage({
         attributes: cleanAttrs(attrs),
       });
       if (files.length > 0) {
+        // Freigestellte Fotos als Freistellung (PNG mit Transparenz)
+        // hochladen, alle anderen als Original
+        const uploadList = files.map((f, i) => {
+          const c = cutouts[i];
+          return c && c.status === "done" && preferCutout[i] ? c.file : f;
+        });
         try {
-          await api.uploadImages(item.id, files);
+          await api.uploadImages(item.id, uploadList);
         } catch (e: any) {
           setError(`Item gespeichert, aber Bild-Upload fehlte teilweise: ${e.message ?? e}`);
         }
@@ -181,7 +251,7 @@ export default function CapturePage({
         capture="environment"
         multiple
         className="hidden"
-        onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
+        onChange={(e) => handleFiles(e.target.files)}
       />
       {/* Galerie-Auswahl: ohne capture, damit der Browser den Datei-
          Picker/ die Galerie anbietet (capture="environment" erzwingt
@@ -192,7 +262,7 @@ export default function CapturePage({
         accept="image/*"
         multiple
         className="hidden"
-        onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
+        onChange={(e) => handleFiles(e.target.files)}
       />
       <div className="flex gap-2">
         <button
@@ -211,13 +281,83 @@ export default function CapturePage({
       {files.length > 0 && (
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           {files.length} Foto(s) ausgewählt
+          {cutouts.filter((c) => c?.status === "done").length > 0 &&
+            ` · ${cutouts.filter((c) => c?.status === "done").length} freigestellt`}
         </p>
       )}
-      {previewUrls.length > 0 && (
-        <div className="mt-2 flex gap-2 overflow-x-auto">
-          {previewUrls.map((u) => (
-            <img key={u} src={u} alt="" className="h-16 w-16 rounded-lg object-cover" />
-          ))}
+      {files.length > 0 && (
+        <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+          {files.map((_f, i) => {
+            const cut = cutouts[i];
+            const useCut = cut?.status === "done" && preferCutout[i] === true;
+            return (
+              <div key={i} className="w-24 shrink-0">
+                {/* Schachbrett-Hintergrund macht Transparenz sichtbar */}
+                <div
+                  className={
+                    "h-24 w-24 overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700 " +
+                    (useCut ? "" : "bg-slate-100 dark:bg-slate-800")
+                  }
+                  style={
+                    useCut
+                      ? {
+                          backgroundImage:
+                            "repeating-conic-gradient(#e2e8f0 0% 25%, #ffffff 0% 50%)",
+                          backgroundSize: "14px 14px",
+                        }
+                      : undefined
+                  }
+                >
+                  <img
+                    src={useCut && cut ? cut.url : previewUrls[i]}
+                    alt=""
+                    className={"h-full w-full " + (useCut ? "object-contain" : "object-cover")}
+                  />
+                </div>
+                {cut?.status === "loading" && (
+                  <p className="mt-1 animate-pulse text-center text-[10px] leading-tight text-slate-500 dark:text-slate-400">
+                    {cut.label}
+                  </p>
+                )}
+                {cut == null && (
+                  <button
+                    onClick={() => void runCutout(i)}
+                    className="mt-1 w-full rounded bg-slate-100 px-1 py-1 text-[10px] font-medium text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                  >
+                    ✨ Freistellen
+                  </button>
+                )}
+                {cut?.status === "error" && (
+                  <button
+                    onClick={() => void runCutout(i)}
+                    title={cut.message}
+                    className="mt-1 w-full rounded bg-red-50 px-1 py-1 text-[10px] font-medium text-red-600 hover:bg-red-100 dark:bg-red-950 dark:text-red-300 dark:hover:bg-red-900"
+                  >
+                    ⚠ Erneut versuchen
+                  </button>
+                )}
+                {cut?.status === "done" && (
+                  <button
+                    onClick={() =>
+                      setPreferCutout((prev) => {
+                        const n = [...prev];
+                        n[i] = !n[i];
+                        return n;
+                      })
+                    }
+                    className={
+                      "mt-1 w-full rounded px-1 py-1 text-[10px] font-medium " +
+                      (useCut
+                        ? "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                        : "bg-vault-700 text-white hover:bg-vault-800 dark:bg-sky-600 dark:hover:bg-sky-700")
+                    }
+                  >
+                    {useCut ? "↩ Original" : "✨ Freistellung"}
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
 

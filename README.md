@@ -150,6 +150,15 @@ Nicht alles gehört in ein Fach: Kartons, Kisten oder Geräte stehen oft einfach
 
 Beim Erfassen und beim Hinzufügen zu einem Gegenstand gibt es getrennte Auslöser: **„📷 Foto aufnehmen"** öffnet direkt die Kamera (`capture="environment"`), **„🖼️ Aus Galerie"** öffnet die Dateien-/Galerie-Auswahl des Betriebssystems. Ein einziger Button hat beides vermischt — auf dem Handy (Chrome) erzwang `capture` aber stets die reine Kamera, sodass die Galerie nicht erreichbar war. Jetzt wählt der Nutzer bewusst.
 
+## ✨ Hintergrund freistellen (On-Device-KI)
+
+Jedes Foto in der Erfassung hat einen **„✨ Freistellen"** Button: Die KI (`@imgly/background-removal`, Modell IS-Net) entfernt den Hintergrund **komplett im Browser** — keine Cloud, kein Upload, keine API-Key; bis zum Speichern verlässt nichts das Gerät. Das Ergebnis wird als PNG mit echtem Transparenzkanal hochgeladen; die Vorschau zeigt es auf einem Schachbrett-Hintergrund, und ein Toggle wechselt jederzeit zwischen Freistellung und Original.
+
+- **Self-gehostet statt CDN:** Die Modell-/WASM-Dateien (~76 MB: quantisiertes Modell + WASM-Runtime) werden per `frontend/scripts/fetch-bg-removal-models.mjs` vom IMG.LY-CDN geladen und im Frontend-Image mitgebaut (`public/bg-removal/`). Der erste Klick lädt sie damit vom eigenen Pi (LAN/WLAN) statt von extern; danach cached der Browser sie über die Cache API.
+- **Schlank integriert:** Die ML-Bibliothek wird per dynamischem Import geladen — das Grund-Bundle wächst nur um ~4 kB.
+- **Modellwahl:** `isnet_quint8` (~40 MB) — für Inventar-Fotos ausreichend genau und auf dem Pi/Phone schnell. Eingaben werden vor der Inferenz auf max. 1600 px begrenzt.
+- **Fehlerfall:** Schlägt das Laden fehl (z. B. Dateien fehlen im Image), zeigt die App eine klare Meldung statt einem rohen Stack-Trace.
+
 ## ⚡ Performance
 
 Die App ist auf schlanke Ladezeiten auf dem Pi ausgelegt:
