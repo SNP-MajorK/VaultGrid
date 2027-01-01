@@ -544,5 +544,65 @@ for _iid in dash_ids.values():
     c.delete(f"{V1}/items/{_iid}")
 c.delete(f"{V1}/locations/{dash_loc}")
 
+# ---- 28. NAS-Backup (Konfiguration + manueller Lauf) -----------------------
+print("\n28. NAS-Backup (Auto-Backup)")
+import json as _json
+
+# Konfiguration lesen
+r = c.get(f"{V1}/backup/config")
+check("backup: config liefert JSON", r.status_code == 200, r.text[:120])
+bcfg = r.json()
+check(
+    "backup: alle config-Schluessel vorhanden",
+    all(k in bcfg for k in ("enabled", "interval_hours", "keep", "subfolder",
+                            "last_run_at", "last_status", "target_dir", "target_ok")),
+    str(sorted(bcfg.keys())),
+)
+check("backup: Defaults (24h-Intervall, 10 Sets)",
+      bcfg["interval_hours"] == 24 and bcfg["keep"] == 10, str(bcfg))
+
+# Konfiguration aendern (Intervall + Aufbewahrung)
+r = c.patch(f"{V1}/backup/config", json={"interval_hours": 12, "keep": 5})
+check("backup: config patchen", r.status_code == 200, r.text[:120])
+bcfg = r.json()
+check("backup: geaenderte Werte zurueckgegeben",
+      bcfg["interval_hours"] == 12 and bcfg["keep"] == 5, str(bcfg))
+
+# Pfad-Traversierung im Unterordner wird abgelehnt
+r = c.patch(f"{V1}/backup/config", json={"subfolder": "../etc"})
+check("backup: Unterordner-Traversierung abgelehnt", r.status_code == 400, r.text[:120])
+
+# Manueller Lauf schreibt ein komplettes Set ins Zielverzeichnis
+r = c.post(f"{V1}/backup/run")
+check("backup: manueller Lauf antwortet", r.status_code == 200, r.text[:120])
+run = r.json()
+check("backup: Lauf-Status 'ok'", run.get("status") == "ok", str(run))
+dest = os.path.join(bcfg["target_dir"], bcfg["subfolder"]) if bcfg["subfolder"] else bcfg["target_dir"]
+if run.get("status") == "ok":
+    jpath = os.path.join(dest, run["json"])
+    check("backup: JSON-Datei geschrieben", os.path.isfile(jpath), jpath)
+    if os.path.isfile(jpath):
+        try:
+            data = _json.load(open(jpath, encoding="utf-8"))
+            check("backup: JSON ist VaultGrid-Export (app/version/items)",
+                  data.get("app") == "vaultgrid" and "version" in data and "items" in data)
+        except Exception as exc:
+            check("backup: JSON lesbar", False, str(exc))
+    upath = os.path.join(dest, run["uploads"])
+    check("backup: Foto-Archiv (tar.gz) geschrieben", os.path.isfile(upath), upath)
+
+# Erfolg in der Konfiguration gespiegelt
+bcfg = c.get(f"{V1}/backup/config").json()
+check("backup: last_status 'ok' nach Lauf", bcfg["last_status"] == "ok", str(bcfg))
+check("backup: last_run_at gesetzt", bool(bcfg["last_run_at"]), str(bcfg))
+
+# Aktivieren/Deaktivieren — am Ende zuruecksetzen, damit der Scheduler nicht eingreift
+r = c.patch(f"{V1}/backup/config", json={"enabled": True})
+check("backup: aktivieren", r.status_code == 200 and r.json()["enabled"] is True, r.text[:120])
+r = c.patch(f"{V1}/backup/config",
+            json={"enabled": False, "interval_hours": 24, "keep": 10, "subfolder": ""})
+check("backup: deaktivieren + Defaults zuruecksetzen",
+      r.status_code == 200 and r.json()["enabled"] is False and r.json()["subfolder"] == "", r.text[:120])
+
 print(f"\n{ok} PASS / {fail} FAIL")
 sys.exit(1 if fail else 0)

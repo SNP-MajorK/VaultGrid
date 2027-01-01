@@ -3,6 +3,7 @@ from datetime import date, datetime, timezone
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     Column,
     Date,
     DateTime,
@@ -226,3 +227,29 @@ class ItemEvent(Base):
     )
 
     item: Mapped["Item"] = relationship(back_populates="events")
+
+
+class BackupConfig(Base):
+    """Konfiguration fürs automatische NAS-Backup (Singleton, immer id=1).
+
+    Bewusst OHNE Benutzer/Passwort: Der NAS-Share wird auf dem Host per NFS
+    eingehängt (Pfad frei wählbar, in .env als NAS_BACKUP_DIR gesetzt) und per
+    Bind-Mount unter dem fixen Container-Pfad /backup-target eingebunden. Das
+    Backup selbst ist damit ein simpler Datei-Schreibvorgang in dieses
+    Verzeichnis — kein SMB-Protokoll, keine Zugangsdaten in der App.
+    """
+
+    __tablename__ = "backup_config"
+
+    id: Mapped[int] = mapped_column(primary_key=True, default=1)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Abstand zwischen zwei automatischen Sicherungen in Stunden (24 = täglich)
+    interval_hours: Mapped[int] = mapped_column(Integer, nullable=False, default=24)
+    # So viele Sicherungs-Sets bleiben auf dem NAS erhalten; ältere werden gelöscht
+    keep: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
+    # Optionaler Unterordner im Mount ("" = Mount-Wurzel)
+    subfolder: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # "none" | "ok" | "error"
+    last_status: Mapped[str] = mapped_column(String(20), nullable=False, default="none")
+    last_error: Mapped[str | None] = mapped_column(String(500), nullable=True)

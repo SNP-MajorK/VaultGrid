@@ -18,11 +18,15 @@ services:
     build: ./backend
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-vaultgrid}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-vaultgrid}
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:***@db:5432/${POSTGRES_DB:-vaultgrid}
       UPLOAD_DIR: /data/uploads
       SEED_ON_START: ${SEED_ON_START:-1}
+      # NAS-Auto-Backup: fixer Container-Pfad; der Host-NFS-Mount wird hierher gemountet
+      BACKUP_TARGET_DIR: /backup-target
     volumes:
       - uploads:/data/uploads
+      # NAS-Backup-Ziel: Host-Verzeichnis (NFS-Mount des NAS-Shares, .env: NAS_BACKUP_DIR)
+      - ${NAS_BACKUP_DIR:-./nas-backups}:/backup-target
     depends_on:
       db:
         condition: service_healthy

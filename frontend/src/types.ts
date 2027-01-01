@@ -94,6 +94,29 @@ export interface DashboardResult {
   no_photo_items: DashboardEntry[];
 }
 
+/** NAS-Auto-Backup-Konfiguration (GET/PATCH /backup/config). */
+export interface BackupConfig {
+  enabled: boolean;
+  interval_hours: number;
+  keep: number;
+  subfolder: string;
+  last_run_at: string | null;
+  last_status: string; // "none" | "ok" | "error"
+  last_error: string | null;
+  target_dir: string;
+  target_ok: boolean;
+}
+
+/** Ergebnis eines Backup-Laufs (POST /backup/run). */
+export interface BackupRunResult {
+  status: string; // "ok" | "error"
+  json?: string;
+  uploads?: string;
+  removed?: number;
+  at?: string;
+  error?: string;
+}
+
 export interface Item {
   id: number;
   name: string;

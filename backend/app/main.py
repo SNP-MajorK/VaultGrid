@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from . import __version__
 from .config import UPLOAD_DIR
-from .routers import dashboard, export, furniture, images, items, locations, search, slots, tags, vault_import
+from .routers import backup, dashboard, export, furniture, images, items, locations, search, slots, tags, vault_import
 
 app = FastAPI(title="VaultGrid API", version=__version__, docs_url="/api/docs", openapi_url="/api/openapi.json")
 
@@ -28,12 +28,22 @@ app.include_router(search.router, prefix=f"{API}", tags=["search"])
 app.include_router(export.router, prefix=f"{API}", tags=["export"])
 app.include_router(vault_import.router, prefix=f"{API}/import", tags=["import"])
 app.include_router(dashboard.router, prefix=API, tags=["dashboard"])
+app.include_router(backup.router, prefix=API, tags=["backup"])
 
 
 @app.on_event("startup")
-def _startup() -> None:
+async def _startup() -> None:
     os.makedirs(os.path.join(UPLOAD_DIR, "originals"), exist_ok=True)
     os.makedirs(os.path.join(UPLOAD_DIR, "thumbs"), exist_ok=True)
+    # NAS-Auto-Backup-Scheduler (laeuft erst, wenn in den Einstellungen aktiviert)
+    app.state.backup_task = backup.start_scheduler()
+
+
+@app.on_event("shutdown")
+async def _shutdown() -> None:
+    task = getattr(app.state, "backup_task", None)
+    if task is not None:
+        task.cancel()
 
 
 @app.get("/api/health")

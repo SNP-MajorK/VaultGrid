@@ -11,7 +11,7 @@ Selbst gehostetes, lokales Hausinventar-System: erfasse und finde Gegenstände b
 - 📋 **Duplizieren** — Mengen in Einzelstücke aufteilen; Fotos und Infos werden mitkopiert
 - 🕘 **Item-Historie** — Timeline pro Item: erfasst, bearbeitet, umgezogen, verliehen/zurück, dupliziert — mit Relativzeit
 - 🧾 **Kaufdatum & Garantie** — Kauf-Infos pro Item, berechnetes Garantie-Ablaufdatum mit statusfarbiger Anzeige
-- 🔍 **Suche, Backup & Dark Mode** — Volltextsuche über alles (inkl. Attribute), JSON-Export & -Restore, helles/dunkles Design
+- 🔍 **Suche, Backup & Dark Mode** — Volltextsuche über alles (inkl. Attribute), JSON-Export & -Restore, NAS-Auto-Backup, helles/dunkles Design
 - 🏠 **Übersicht** — vier Karten: abgelaufende & bald ablaufende Garantie, verliehene Items, zuletzt erfasste, Items ohne Foto
 
 ## Tech-Stack
@@ -42,13 +42,13 @@ Der Seed ist idempotent — er greift nur, wenn noch keine Items existieren.
 ```
 VaultGrid/
 ├── docker-compose.yml      # db + backend + frontend, Volumes pgdata & uploads
-├── .env.example            # POSTGRES_USER/_PASSWORD, SEED_ON_START, HTTP_PORT
+├── .env.example            # POSTGRES_USER/_PASSWORD, SEED_ON_START, HTTP_PORT, NAS_BACKUP_DIR
 ├── backend/
 │   ├── app/                # FastAPI-App (Router: locations, furniture, slots,
-│   │   │                   #   items, tags, images, search, export)
+│   │   │                   #   items, tags, images, search, export, vault_import, dashboard, backup)
 │   │   ├── models.py       # Datenmodell (Orte-Baum, Möbel, Slots, Items, Tags, Attribute, Bilder)
 │   │   └── thumbnails.py   # Bild-Upload -> Original + WebP-Daumen (max 400 px)
-│   ├── alembic/            # Migrationen (0001–0006)
+│   ├── alembic/            # Migrationen (0001–0008)
 │   ├── seed.py             # Beispiel-Daten (CLI: python seed.py [--force])
 │   └── entrypoint.sh       # migrate -> seed -> uvicorn
 └── frontend/               # React/Vite/Tailwind, Nginx-Config mit SPA-Fallback
@@ -70,10 +70,11 @@ VaultGrid/
   max 10 Dateien), legt WebP-Thumbnails (max 400 px) unter `UPLOAD_DIR` ab.
   Originale werden auf max. 2048 px (lange Kante, per `ORIG_MAX_SIZE` einstellbar)
   verkleinert und als JPEG (Qualität 85) gespeichert; animierte GIFs bleiben unverändert.
-- `GET /api/v1/export/json` — Vollexport (Orte, Möbel, Slots, Items inkl. Pfade, Tags, Attribute, Bilder-Metadaten).
+- `GET /api/v1/export/json` — Vollexport (Orte, Möbel, Slots, Items inkl. Pfade, Tags, Attribute, Bilder-Metadaten, Item-Verlauf).
 - `POST /api/v1/import/json` — Restore aus einer Export-Datei: Voll-Ersatz in einer Transaktion (bei Fehlern Rollback), mit Pre-Restore-Backup; fehlende Bilddateien werden übersprungen.
 - `GET /api/v1/dashboard` — Übersichts-Daten für die vier Karten: Garantie (abgelaufen/≤60 Tage), Verliehen, zuletzt erfasst (14 Tage), ohne Foto (Anzahl + erste 10).
 - `GET /api/v1/items/{id}/events` — Item-Historie (Audit-Log), neuestes zuerst.
+- `GET`/`PATCH /api/v1/backup/config` + `POST /api/v1/backup/run` — NAS-Auto-Backup: Konfiguration (Intervall, Aufbewahrung, Unterordner) lesen/ändern und manuellen Lauf starten.
 - Löschschutz: Orte/Möbel/Fächer mit Items darin lassen sich nicht löschen (HTTP 409).
   Bei Orten zählt der ganze Teilbaum (Unterorte, deren Möbel und Fächer).
 - Beim Erfassen (📸 + Neu) lässt sich der Lagerort im „Ort wählen“-Picker **direkt neu
@@ -189,6 +190,51 @@ Hinweise:
 - Der Restore läuft in einer einzigen Transaktion: Bei Fehlern wird alles
   zurückgerollt (alles oder nichts); die Original-IDs bleiben erhalten.
 - API: `POST /api/v1/import/json` mit dem Export-JSON als Body.
+
+## 🗄️ NAS-Auto-Backup
+
+Zusätzlich zum manuellen JSON-Backup kann VaultGrid **automatisch** in ein NAS
+sichern. Das NAS wird dafür **auf dem Host per NFS eingehängt** — Benutzer und
+Passwort gibt es dabei nicht, die App schreibt schlicht in ein Verzeichnis.
+
+**Einrichtung (einmalig, auf dem Host):**
+
+1. NAS-Share per NFS mounten, z. B. nach `/mnt/vaultgrid-nas` (persistent über
+   `/etc/fstab`).
+2. In der `.env` den Host-Pfad angeben:
+   `NAS_BACKUP_DIR=/mnt/vaultgrid-nas`
+3. `docker compose up -d` — der Pfad wird als `/backup-target` in den
+   Backend-Container gemountet.
+
+> **Wichtig:** Der NFS-Mount muss **vor** `docker compose up` hängen. Sonst
+> sieht der Container ein leeres Verzeichnis und die Backups würden „scheinbar"
+> auf die lokale Platte geschrieben. Die Sektion **„🗄️ NAS-Backup"** zeigt
+> daher oben an, ob das **Ziel beschreibbar** ist.
+
+**In der App (Einstellungen → „🗄️ NAS-Backup"):**
+
+- **Automatische Sicherung aktiv** — ein-/ausschaltbar.
+- **Intervall** — standardmäßig alle 24 Stunden, frei einstellbar.
+- **Letzte N Sicherungs-Sets behalten** — ältere werden automatisch gelöscht
+  (Standard: 10).
+- **Unterordner (optional)** — z. B. `vaultgrid`, um die Backups neben anderen
+  Daten im Share abzulegen (Standard: leer = Mount-Wurzel).
+- **▶️ Jetzt sichern** — sofortiger manueller Lauf.
+- Oben der Status: **Ziel beschreibbar?**, letzte Sicherung + Erfolg/Fehler.
+
+**Ein Sicherungs-Set besteht aus:**
+
+- `vaultgrid-<zeitstempel>.json` — das komplette Inventar **inkl.
+  Item-Historie** (dasselbe Format wie der manuelle Export).
+- `vaultgrid-<zeitstempel>.uploads.tar.gz` — ein Archiv **aller
+  Fotos/Dateien** (`UPLOAD_DIR`), damit auch die Bilder mitgesichert werden.
+
+**Wiederherstellung:** Das Archiv so entspannen, dass `originals/` und `thumbs/`
+wieder in `UPLOAD_DIR` liegen, dann das JSON über „⤴️ Aus Backup
+wiederherstellen" importieren (das verknüpft die Bilder und stellt das Inventar
+wieder her).
+
+API: `GET`/`PATCH /api/v1/backup/config`, `POST /api/v1/backup/run`.
 
 ## 🧾 Kaufdatum & Garantie
 

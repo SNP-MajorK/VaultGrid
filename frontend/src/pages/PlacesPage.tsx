@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
 import type { CapturePreset } from "./CapturePage";
-import type { Furniture, Item, ItemBrief, LocationTree, Slot, SlotType, Tag } from "../types";
+import type { BackupConfig, Furniture, Item, ItemBrief, LocationTree, Slot, SlotType, Tag } from "../types";
 import { SLOT_TYPE_LABEL } from "../types";
 import type { QrKind } from "../qrUtils";
 
@@ -137,6 +137,8 @@ export default function PlacesPage({
       {top.kind === "root" && <TagsManager />}
 
       {top.kind === "root" && <BackupSection onRestored={refreshTree} />}
+
+      {top.kind === "root" && <NasBackupSection />}
 
       {top.kind === "root" && <VersionFooter />}
 
@@ -418,6 +420,180 @@ function BackupSection({ onRestored }: { onRestored: () => void }) {
             if (f) void doImport(f);
           }}
         />
+        {message && (
+          <p
+            className={`mt-3 whitespace-pre-line text-sm ${
+              message.kind === "ok"
+                ? "text-green-700 dark:text-green-400"
+                : "text-red-600 dark:text-red-400"
+            }`}
+          >
+            {message.text}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+// ---------- NAS-Backup ----------
+
+// Automatisches Backup in ein per NFS eingehaengtes NAS-Verzeichnis (JSON-Inventar
+// inkl. Historie + Foto-Archiv). Die NAS-Bindung selbst (Share, Pfad) wird einmalig
+// auf dem Host eingerichtet (NFS-Mount) und ueber NAS_BACKUP_DIR in .env konfiguriert
+// — ein Passwort gibt es nicht. Hier wird nur das Backup-Verhalten gesteuert:
+// Aktivieren, Intervall, Aufbewahrung, optionaler Unterordner.
+function NasBackupSection() {
+  const [cfg, setCfg] = useState<BackupConfig | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+
+  const load = async () => {
+    try {
+      setCfg(await api.backupConfig());
+    } catch {
+      // Backend nicht erreichbar — die Sektion bleibt versteckt
+    }
+  };
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const save = async (patch: {
+    enabled?: boolean;
+    interval_hours?: number;
+    keep?: number;
+    subfolder?: string;
+  }) => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      setCfg(await api.updateBackupConfig(patch));
+      setMessage({ kind: "ok", text: "Einstellung gespeichert." });
+    } catch (e) {
+      setMessage({ kind: "err", text: `Speichern fehlgeschlagen: ${e instanceof Error ? e.message : e}` });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const runNow = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await api.runBackup();
+      if (res.status === "ok") {
+        setMessage({
+          kind: "ok",
+          text:
+            `Sicherung erstellt: ${res.json} + ${res.uploads}` +
+            (res.removed ? ` · ${res.removed} älteres Set(s) gelöscht` : ""),
+        });
+      } else {
+        setMessage({ kind: "err", text: `Backup fehlgeschlagen: ${res.error}` });
+      }
+      await load();
+    } catch (e) {
+      setMessage({ kind: "err", text: `Backup fehlgeschlagen: ${e instanceof Error ? e.message : e}` });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!cfg) return null;
+
+  return (
+    <section className="mt-6">
+      <h3 className="mb-2 font-bold">🗄️ NAS-Backup</h3>
+      <div className="rounded-xl bg-white p-4 shadow-sm dark:bg-slate-900">
+        <p className="mb-3 text-sm text-slate-500 dark:text-slate-400">
+          Automatische Sicherung in ein per NFS eingehängtes NAS-Verzeichnis (JSON-Inventar
+          inkl. Historie + Foto-Archiv). Die NAS-Bindung selbst wird auf dem Host eingerichtet
+          (NFS-Mount, <code>NAS_BACKUP_DIR</code> in .env) — ein Passwort gibt es nicht.
+        </p>
+
+        <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+          <span className={cfg.target_ok ? "text-green-700 dark:text-green-400" : "text-red-600 dark:text-red-400"}>
+            {cfg.target_ok ? "● Ziel beschreibbar" : "● Ziel nicht beschreibbar"}
+          </span>
+          <span className="text-slate-400">({cfg.target_dir})</span>
+          {cfg.last_run_at && (
+            <span className="text-slate-500 dark:text-slate-400">
+              · Letzte Sicherung: {new Date(cfg.last_run_at).toLocaleString("de-DE")} (
+              {cfg.last_status === "ok" ? "erfolgreich" : "Fehler"})
+            </span>
+          )}
+        </div>
+        {cfg.last_status === "error" && cfg.last_error && (
+          <p className="mb-3 text-sm text-red-600 dark:text-red-400">Letzter Fehler: {cfg.last_error}</p>
+        )}
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={cfg.enabled}
+              disabled={busy}
+              onChange={(e) => void save({ enabled: e.target.checked })}
+            />
+            Automatische Sicherung aktiv
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            Intervall (Stunden)
+            <input
+              type="number"
+              min={1}
+              value={cfg.interval_hours}
+              disabled={busy || !cfg.enabled}
+              onChange={(e) => setCfg({ ...cfg, interval_hours: Number(e.target.value) })}
+              onBlur={(e) => {
+                const v = Number(e.target.value);
+                if (v >= 1) void save({ interval_hours: v });
+              }}
+              className="w-20 rounded-lg border border-slate-300 px-2 py-1 dark:border-slate-600"
+            />
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            Letzte
+            <input
+              type="number"
+              min={1}
+              value={cfg.keep}
+              disabled={busy}
+              onChange={(e) => setCfg({ ...cfg, keep: Number(e.target.value) })}
+              onBlur={(e) => {
+                const v = Number(e.target.value);
+                if (v >= 1) void save({ keep: v });
+              }}
+              className="w-20 rounded-lg border border-slate-300 px-2 py-1 dark:border-slate-600"
+            />
+            Sicherungs-Sets behalten
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            Unterordner (optional)
+            <input
+              type="text"
+              value={cfg.subfolder}
+              disabled={busy}
+              placeholder="z. B. vaultgrid"
+              onChange={(e) => setCfg({ ...cfg, subfolder: e.target.value })}
+              onBlur={(e) => void save({ subfolder: e.target.value })}
+              className="w-40 rounded-lg border border-slate-300 px-2 py-1 dark:border-slate-600"
+            />
+          </label>
+        </div>
+
+        <div className="mt-3">
+          <button
+            onClick={runNow}
+            disabled={busy || !cfg.target_ok}
+            className="rounded-lg bg-vault-800 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 dark:bg-sky-600"
+          >
+            ▶️ Jetzt sichern
+          </button>
+        </div>
+
         {message && (
           <p
             className={`mt-3 whitespace-pre-line text-sm ${

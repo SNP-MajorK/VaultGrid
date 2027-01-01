@@ -1,4 +1,6 @@
 import type {
+  BackupConfig,
+  BackupRunResult,
   DashboardResult,
   Furniture,
   ImportResult,
@@ -172,4 +174,14 @@ export const api = {
 
   // Dashboard: Uebersicht ueber Garantie, Verleih, Neu-Erfassungen, fehlende Fotos
   dashboard: () => request<DashboardResult>("/dashboard"),
+
+  // NAS-Auto-Backup: Konfiguration lesen/aendern + manueller Lauf
+  backupConfig: () => request<BackupConfig>("/backup/config"),
+  updateBackupConfig: (body: {
+    enabled?: boolean;
+    interval_hours?: number;
+    keep?: number;
+    subfolder?: string;
+  }) => request<BackupConfig>("/backup/config", { method: "PATCH", body: JSON.stringify(body) }),
+  runBackup: () => request<BackupRunResult>("/backup/run", { method: "POST" }),
 };

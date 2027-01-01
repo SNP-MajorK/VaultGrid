@@ -178,14 +178,30 @@ def import_json(payload: dict, db: Session = Depends(get_db)) -> dict:
                     image_count += 1
                 else:
                     skipped_images += 1
-            # Timeline startet mit dem Original-Anlege-Eintrag (nie leer)
-            path = i.get("path") or []
-            db.add(models.ItemEvent(
-                item_id=i["id"],
-                event_type="created",
-                payload={"path": " > ".join(path)} if path else None,
-                created_at=created_at,
-            ))
+
+        # Item-Historie wiederherstellen. Neue Exporte (ab v1.12.0) tragen die
+        # komplette Event-Liste mit Original-IDs; alte Exporte ohne "events"-Key
+        # erhalten den bisherigen synthetischen "created"-Eintrag pro Item.
+        event_list = payload.get("events")
+        if isinstance(event_list, list) and event_list:
+            for e in event_list:
+                db.add(models.ItemEvent(
+                    id=e["id"],
+                    item_id=e["item_id"],
+                    event_type=e["event_type"],
+                    payload=e.get("payload"),
+                    created_at=_parse_dt(e.get("created_at")) or models.utcnow(),
+                ))
+        else:
+            for i in payload["items"]:
+                created_at = _parse_dt(i.get("created_at")) or models.utcnow()
+                path = i.get("path") or []
+                db.add(models.ItemEvent(
+                    item_id=i["id"],
+                    event_type="created",
+                    payload={"path": " > ".join(path)} if path else None,
+                    created_at=created_at,
+                ))
 
         if tag_links:
             db.execute(models.item_tags.insert(), tag_links)
@@ -194,7 +210,7 @@ def import_json(payload: dict, db: Session = Depends(get_db)) -> dict:
         # Sequenzen nachziehen (nur Postgres: explizite IDs verschieben sie nicht;
         # SQLite vergibt künftige rowids automatisch über max+1)
         if db.get_bind().dialect.name == "postgresql":
-            for table in ("locations", "furniture", "slots", "tags", "items", "item_images"):
+            for table in ("locations", "furniture", "slots", "tags", "items", "item_images", "item_events"):
                 db.execute(text(
                     f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), "
                     f"(SELECT COALESCE(MAX(id), 0) + 1 FROM {table}), false)"
