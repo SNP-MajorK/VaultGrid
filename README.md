@@ -2,6 +2,16 @@
 
 Selbst gehostetes, lokales Hausinventar-System: erfasse und finde Gegenstände bis auf Schrank-, Regal- oder Schubladen-Ebene — z. B. `1.OG > Kinderzimmer > Wandschrank > Schublade 3 > Lego Set 75192`.
 
+**Features im Überblick:**
+
+- 📍 **Lagerorte als Baum** — Objekte/Räume → Möbel → Fächer/Kartons; Items können auch direkt am Möbel liegen
+- 📸 **Fotos** — per Kamera oder Galerie erfassen, nachträglich hinzufügen, um 90° drehen, Hintergrund per KI im Browser freistellen (kein Cloud-Upload)
+- 🏷️ **Tags, Attribute & QR-Labels** — Tag-Eingabe mit Autovervollständigung, freie Schlüssel-Wert-Paare (z. B. Spannung), QR-Codes zum Drucken (Dymo) und Scannen
+- ⏳ **Verleih-Verwaltung** — Items als verliehen/in Benutzung markieren; auf einen Blick, was wo unterwegs ist und wohin es zurück gehört
+- 📋 **Duplizieren** — Mengen in Einzelstücke aufteilen; Fotos und Infos werden mitkopiert
+- 🧾 **Kaufdatum & Garantie** — Kauf-Infos pro Item, berechnetes Garantie-Ablaufdatum mit statusfarbiger Anzeige
+- 🔍 **Suche, Backup & Dark Mode** — Volltextsuche über alles (inkl. Attribute), JSON-Export, helles/dunkles Design
+
 ## Tech-Stack
 
 | Service   | Technologie |
@@ -36,7 +46,7 @@ VaultGrid/
 │   │   │                   #   items, tags, images, search, export)
 │   │   ├── models.py       # Datenmodell (Orte-Baum, Möbel, Slots, Items, Tags, Attribute, Bilder)
 │   │   └── thumbnails.py   # Bild-Upload -> Original + WebP-Daumen (max 400 px)
-│   ├── alembic/            # Migrationen (0001_initial)
+│   ├── alembic/            # Migrationen (0001–0006)
 │   ├── seed.py             # Beispiel-Daten (CLI: python seed.py [--force])
 │   └── entrypoint.sh       # migrate -> seed -> uvicorn
 └── frontend/               # React/Vite/Tailwind, Nginx-Config mit SPA-Fallback
