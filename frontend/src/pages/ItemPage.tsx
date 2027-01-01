@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
 import AttributeEditor, { cleanAttrs, type AttrRow } from "../AttributeEditor";
-import type { Furniture, Item, ItemImage, LocationTree, Slot } from "../types";
+import TagInput from "../TagInput";
+import type { Furniture, Item, ItemImage, LocationTree, Slot, Tag } from "../types";
 
 // qrcode-Bibliothek nur laden, wenn der QR-Dialog geöffnet wird
 const QrLabelModal = lazy(() => import("../QrLabel"));
@@ -29,7 +30,8 @@ export default function ItemPage({
   const [code, setCode] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [notes, setNotes] = useState("");
-  const [tagsText, setTagsText] = useState("");
+  const [tagList, setTagList] = useState<string[]>([]);
+  const [allTags, setAllTags] = useState<Tag[]>([]);
   const [attrs, setAttrs] = useState<AttrRow[]>([]);
   const [attrKeys, setAttrKeys] = useState<string[]>([]);
   const [lent, setLent] = useState(false);
@@ -53,7 +55,7 @@ export default function ItemPage({
         setCode(it.code ?? "");
         setQuantity(it.quantity);
         setNotes(it.notes ?? "");
-        setTagsText(it.tags.join(", "));
+        setTagList(it.tags);
         setAttrs(it.attributes.map((a) => ({ key: a.key, value: a.value })));
         setLent(!!it.lent_at);
         setLentTo(it.lent_to ?? "");
@@ -63,6 +65,11 @@ export default function ItemPage({
   };
 
   useEffect(load, [itemId]);
+
+  // Vorhandene Tags fuer die Autovervollständigung beim Bearbeiten
+  useEffect(() => {
+    api.tags().then(setAllTags).catch(() => {});
+  }, []);
 
   const startEdit = () => {
     setSelLoc(item?.location_id ?? null);
@@ -131,7 +138,7 @@ export default function ItemPage({
         code: code || null,
         quantity,
         notes: notes || null,
-        tags: tagsText.split(",").map((t) => t.trim()).filter(Boolean),
+        tags: tagList,
         attributes: cleanAttrs(attrs),
       };
       if (selSlot != null) {
@@ -413,8 +420,8 @@ export default function ItemPage({
           <Field label="Notizen">
             <textarea className={inputCls} rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </Field>
-          <Field label="Tags (Komma-getrennt)">
-            <input className={inputCls} value={tagsText} onChange={(e) => setTagsText(e.target.value)} />
+          <Field label="Tags">
+            <TagInput allTags={allTags} value={tagList} onChange={setTagList} />
           </Field>
 
           <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3">

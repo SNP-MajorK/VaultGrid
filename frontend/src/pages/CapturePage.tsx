@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api } from "../api";
 import AttributeEditor, { cleanAttrs, type AttrRow } from "../AttributeEditor";
+import TagInput from "../TagInput";
 import { SLOT_TYPE_LABEL } from "../types";
 import type { Furniture, Item, LocationTree, Slot, SlotType, Tag } from "../types";
 
@@ -33,7 +34,6 @@ export default function CapturePage({
   const [quantity, setQuantity] = useState(1);
   const [notes, setNotes] = useState("");
   const [tagList, setTagList] = useState<string[]>([]);
-  const [tagInput, setTagInput] = useState("");
   const [allTags, setAllTags] = useState<Tag[]>([]);
   const [attrs, setAttrs] = useState<AttrRow[]>([]);
   const [attrKeys, setAttrKeys] = useState<string[]>([]);
@@ -92,7 +92,6 @@ export default function CapturePage({
   const addTag = (t: string) => {
     const clean = t.trim().toLowerCase().replace(/\s+/g, "-");
     if (clean && !tagList.includes(clean)) setTagList((l) => [...l, clean]);
-    setTagInput("");
   };
 
   const resetForm = (keepPlace: PlaceChoice | null) => {
@@ -101,7 +100,6 @@ export default function CapturePage({
     setQuantity(1);
     setNotes("");
     setTagList([]);
-    setTagInput("");
     setAttrs([]);
     setShowAttrs(false);
     setFiles([]);
@@ -259,39 +257,7 @@ export default function CapturePage({
         {/* Tags */}
         <div>
           <label className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">Tags</label>
-          <div className="flex gap-2">
-            <input
-              className={inputCls}
-              placeholder="Tag tippen + Enter"
-              value={tagInput}
-              onChange={(e) => setTagInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === ",") {
-                  e.preventDefault();
-                  addTag(tagInput);
-                }
-              }}
-            />
-            <button
-              onClick={() => addTag(tagInput)}
-              className="rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3"
-            >
-              +
-            </button>
-          </div>
-          {tagList.length > 0 && (
-            <div className="mt-2 flex flex-wrap gap-2">
-              {tagList.map((t) => (
-                <button
-                  key={t}
-                  onClick={() => setTagList((l) => l.filter((x) => x !== t))}
-                  className="rounded-full bg-vault-800 dark:bg-sky-600 px-3 py-1 text-sm text-white"
-                >
-                  #{t} ✕
-                </button>
-              ))}
-            </div>
-          )}
+          <TagInput allTags={allTags} value={tagList} onChange={setTagList} />
           {allTags.filter((t) => !tagList.includes(t.name)).length > 0 && (
             <div className="mt-2 flex flex-wrap gap-2">
               {allTags
