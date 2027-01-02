@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
+import HybridPlacePicker from "../components/HybridPlacePicker";
 import AttributeEditor, { cleanAttrs, type AttrRow } from "../AttributeEditor";
 import { fmtDate, plusMonths } from "../dates";
 import { preloadModels, removeBackground } from "../bgRemoval";
 import TagInput from "../TagInput";
-import { SLOT_TYPE_LABEL } from "../types";
-import type { Furniture, Item, LocationTree, Slot, SlotType, Tag } from "../types";
+import type { Item, LocationTree, Tag } from "../types";
 
 export interface CapturePreset {
   location_id?: number;
@@ -542,7 +542,7 @@ export default function CapturePage({
       </button>
 
       {pickerOpen && (
-        <PlacePicker
+        <HybridPlacePicker
           tree={tree}
           refreshTree={refreshTree}
           onSelect={(p) => {
@@ -558,299 +558,8 @@ export default function CapturePage({
 
 // ---------- Breadcrumb-Ortspicker ----------
 
-type PickerLevel =
-  | { kind: "location"; id: number | null; name: string } // null = Wurzel (Haus)
-  | { kind: "furniture"; id: number; name: string }
-  | { kind: "slot"; id: number; name: string; furniture_id: number };
+// ---------- Breadcrumb-Ortspicker (ersetzt durch HybridPlacePicker) ----------
 
-function PlacePicker({
-  tree,
-  refreshTree,
-  onSelect,
-  onClose,
-}: {
-  tree: LocationTree[] | null;
-  refreshTree: () => void;
-  onSelect: (p: PlaceChoice) => void;
-  onClose: () => void;
-}) {
-  const [stack, setStack] = useState<PickerLevel[]>([{ kind: "location", id: null, name: "Haus" }]);
-  const top = stack[stack.length - 1];
-  const pathLabel = stack.slice(1).map((s) => s.name).join(" > ") || "Haus";
-
-  const [furniture, setFurniture] = useState<Furniture[]>([]);
-  const [slots, setSlots] = useState<Slot[]>([]);
-
-  // Neu-anlegen direkt aus dem Picker (ohne den Erfassungsfluss abzubrechen)
-  const [creating, setCreating] = useState<null | "location" | "furniture" | "slot">(null);
-  const [newName, setNewName] = useState("");
-  const [newType, setNewType] = useState<SlotType>("compartment");
-  const [createErr, setCreateErr] = useState<string | null>(null);
-  const [createBusy, setCreateBusy] = useState(false);
-  const [reloadKey, setReloadKey] = useState(0);
-
-  useEffect(() => {
-    if (top.kind === "location" && top.id != null) {
-      api.furniture(top.id).then(setFurniture).catch(() => setFurniture([]));
-    } else if (top.kind === "furniture") {
-      api.slots(top.id).then((s) => setSlots(s.filter((x) => x.parent_slot_id == null))).catch(() => setSlots([]));
-    } else if (top.kind === "slot") {
-      api.childSlots(top.id).then(setSlots).catch(() => setSlots([]));
-    }
-  }, [top, reloadKey]);
-
-  const childLocations =
-    top.kind === "location"
-      ? top.id == null
-        ? tree ?? []
-        : findLoc(tree ?? [], top.id)?.children ?? []
-      : [];
-
-  const push = (l: PickerLevel) => setStack((s) => [...s, l]);
-
-  const startCreate = (what: "location" | "furniture" | "slot") => {
-    setCreating(what);
-    setNewName("");
-    setNewType("compartment");
-    setCreateErr(null);
-  };
-
-  const submitCreate = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!newName.trim() || creating == null || createBusy) return;
-    setCreateBusy(true);
-    setCreateErr(null);
-    try {
-      if (creating === "location") {
-        const loc = await api.createLocation({
-          name: newName.trim(),
-          parent_id: top.kind === "location" ? top.id : null,
-        });
-        refreshTree();
-        // Direkt in den neuen Ort springen: "Hier ablegen" oder Möbel anlegen
-        push({ kind: "location", id: loc.id, name: loc.name });
-      } else if (creating === "furniture" && top.kind === "location" && top.id != null) {
-        await api.createFurniture({ location_id: top.id, name: newName.trim() });
-        setReloadKey((k) => k + 1); // Möbelliste unter aktuellem Ort neu laden
-      } else if (creating === "slot" && top.kind === "furniture") {
-        await api.createSlot({
-          furniture_id: top.id,
-          parent_slot_id: null,
-          name: newName.trim(),
-          slot_type: newType,
-        });
-        setReloadKey((k) => k + 1);
-      } else if (creating === "slot" && top.kind === "slot") {
-        await api.createSlot({
-          furniture_id: top.furniture_id,
-          parent_slot_id: top.id,
-          name: newName.trim(),
-          slot_type: newType,
-        });
-        setReloadKey((k) => k + 1);
-      }
-      setCreating(null);
-      setNewName("");
-    } catch (err: any) {
-      setCreateErr(String(err.message ?? err));
-    } finally {
-      setCreateBusy(false);
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-white dark:bg-slate-900">
-      <div className="sticky top-0 bg-vault-900 p-3 text-white">
-        <div className="flex items-center justify-between">
-          <span className="font-semibold">Ort wählen</span>
-          <button onClick={onClose} className="rounded-full px-3 py-1 hover:bg-white/10">
-            ✕
-          </button>
-        </div>
-        <nav className="mt-1 flex flex-wrap gap-1 text-xs text-slate-300">
-          {stack.map((c, i) => (
-            <span key={i} className="flex items-center gap-1">
-              {i > 0 && <span>›</span>}
-              <button className={i === stack.length - 1 ? "font-bold text-white" : ""} onClick={() => setStack((s) => s.slice(0, i + 1))}>
-                {c.name}
-              </button>
-            </span>
-          ))}
-        </nav>
-      </div>
-
-      <div className="flex-1 overflow-y-auto p-3">
-        {/* Aktuellen Ort wählen */}
-        {(top.kind === "location" && top.id != null) || top.kind === "slot" || top.kind === "furniture" ? (
-          <button
-            onClick={() =>
-              top.kind === "location"
-                ? onSelect({ kind: "location", id: top.id!, label: pathLabel })
-                : top.kind === "furniture"
-                  ? onSelect({ kind: "furniture", id: top.id, label: pathLabel })
-                  : onSelect({ kind: "slot", id: top.id, label: pathLabel })
-            }
-            className="mb-3 w-full rounded-xl bg-vault-800 dark:bg-sky-600 py-3 font-semibold text-white"
-          >
-            📍 Hier ablegen: {pathLabel}
-          </button>
-        ) : null}
-
-        {childLocations.length > 0 && (
-          <div className="grid grid-cols-2 gap-2">
-            {childLocations.map((c) => (
-              <button
-                key={c.id}
-                onClick={() => push({ kind: "location", id: c.id, name: c.name })}
-                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-4 text-left font-semibold"
-              >
-                🚪 {c.name}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {top.kind === "location" && top.id != null && (
-          <ul className="mt-2 space-y-2">
-            {furniture.map((f) => (
-              <li key={f.id}>
-                <button
-                  onClick={() => push({ kind: "furniture", id: f.id, name: f.name })}
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 text-left"
-                >
-                  🗄️ {f.name}
-                  <span className="float-right text-xs text-slate-400 dark:text-slate-500">{f.slot_count} Fächer</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {(top.kind === "furniture" || top.kind === "slot") && (
-          <ul className="mt-2 space-y-2">
-            {slots.map((s) => (
-              <li key={s.id}>
-                <button
-                  onClick={() =>
-                    push({
-                      kind: "slot",
-                      id: s.id,
-                      name: s.name,
-                      furniture_id: top.kind === "furniture" ? top.id : top.furniture_id,
-                    })
-                  }
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 text-left"
-                >
-                  {slotEmoji(s.slot_type)} {s.name}
-                  {s.code && <span className="ml-2 text-xs text-slate-400 dark:text-slate-500">[{s.code}]</span>}
-                  {(s.child_count > 0 || s.item_count > 0) && (
-                    <span className="float-right text-xs text-slate-400 dark:text-slate-500">
-                      {s.item_count > 0 && `${s.item_count} 📦`}
-                      {s.child_count > 0 && ` ${s.child_count} 🗃️`}
-                    </span>
-                  )}
-                </button>
-              </li>
-            ))}
-            {slots.length === 0 && (
-              <p className="p-2 text-sm text-slate-400 dark:text-slate-500">
-                Keine Fächer (bisher) — über „＋ Neu“ unten direkt anlegen.
-              </p>
-            )}
-          </ul>
-        )}
-      </div>
-
-      {/* ActionBar: neuen Ablageort anlegen, ohne den Erfassungsfluss abzubrechen */}
-      <div className="border-t border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
-        {creating == null ? (
-          <div className="flex gap-2">
-            {top.kind === "location" && (
-              <button
-                onClick={() => startCreate("location")}
-                className="flex-1 rounded-xl border border-dashed border-vault-700 py-2.5 text-sm font-medium text-vault-700 dark:border-sky-500 dark:text-sky-300"
-              >
-                ＋ Neuer Ort
-              </button>
-            )}
-            {top.kind === "location" && top.id != null && (
-              <button
-                onClick={() => startCreate("furniture")}
-                className="flex-1 rounded-xl border border-dashed border-vault-700 py-2.5 text-sm font-medium text-vault-700 dark:border-sky-500 dark:text-sky-300"
-              >
-                ＋ Neues Möbel
-              </button>
-            )}
-            {top.kind === "furniture" && (
-              <button
-                onClick={() => startCreate("slot")}
-                className="flex-1 rounded-xl border border-dashed border-vault-700 py-2.5 text-sm font-medium text-vault-700 dark:border-sky-500 dark:text-sky-300"
-              >
-                ＋ Neues Fach
-              </button>
-            )}
-            {top.kind === "slot" && (
-              <button
-                onClick={() => startCreate("slot")}
-                className="flex-1 rounded-xl border border-dashed border-vault-700 py-2.5 text-sm font-medium text-vault-700 dark:border-sky-500 dark:text-sky-300"
-              >
-                ＋ Neues Unterfach
-              </button>
-            )}
-          </div>
-        ) : (
-          <form onSubmit={submitCreate} className="space-y-2">
-            <div className="flex gap-2">
-              <input
-                autoFocus
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-base outline-none focus:border-vault-700 focus:ring-2 focus:ring-vault-700/20 dark:border-slate-600 dark:focus:border-sky-400 dark:focus:ring-sky-400/20"
-                placeholder={
-                  creating === "location"
-                    ? "Name des neuen Ortes, z. B. Keller"
-                    : creating === "furniture"
-                      ? "Name des Möbels, z. B. Wandschrank"
-                      : "Name des neuen Fachs, z. B. Schublade 3"
-                }
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-              />
-              {creating === "slot" && (
-                <select
-                  className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-base dark:border-slate-600 dark:bg-slate-900"
-                  value={newType}
-                  onChange={(e) => setNewType(e.target.value as SlotType)}
-                >
-                  {(Object.keys(SLOT_TYPE_LABEL) as SlotType[]).map((t) => (
-                    <option key={t} value={t}>
-                      {SLOT_TYPE_LABEL[t]}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-            {createErr && <p className="text-sm text-red-600 dark:text-red-400">{createErr}</p>}
-            <div className="flex gap-2">
-              <button
-                type="submit"
-                disabled={createBusy || !newName.trim()}
-                className="flex-1 rounded-xl bg-vault-800 py-2.5 font-semibold text-white disabled:opacity-40 dark:bg-sky-600"
-              >
-                {createBusy ? "Lege an …" : "Anlegen"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setCreating(null)}
-                className="rounded-xl border border-slate-300 px-4 py-2.5 dark:border-slate-600"
-              >
-                Abbrechen
-              </button>
-            </div>
-          </form>
-        )}
-      </div>
-    </div>
-  );
-}
 
 // ---------- Helfer ----------
 
@@ -881,14 +590,6 @@ function useTree(): [LocationTree[] | null, () => void] {
   return [tree, refresh];
 }
 
-function findLoc(nodes: LocationTree[], id: number): LocationTree | null {
-  for (const n of nodes) {
-    if (n.id === id) return n;
-    const hit = findLoc(n.children, id);
-    if (hit) return hit;
-  }
-  return null;
-}
 
 function locationPath(nodes: LocationTree[], id: number, prefix: string[] = []): string | null {
   for (const n of nodes) {
@@ -898,8 +599,4 @@ function locationPath(nodes: LocationTree[], id: number, prefix: string[] = []):
     if (hit) return hit;
   }
   return null;
-}
-
-function slotEmoji(t: Slot["slot_type"]): string {
-  return { shelf: "📚", drawer: "🗄️", box: "🗃️", compartment: "📁" }[t];
 }

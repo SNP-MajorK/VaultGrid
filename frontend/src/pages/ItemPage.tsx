@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
 import AttributeEditor, { cleanAttrs, type AttrRow } from "../AttributeEditor";
+import HybridPlacePicker from "../components/HybridPlacePicker";
 import { fmtDate, fmtRelative, plusMonths } from "../dates";
 import TagInput from "../TagInput";
 import type { Furniture, Item, ItemEvent, ItemImage, LocationTree, Slot, Tag } from "../types";
@@ -69,6 +70,7 @@ export default function ItemPage({
   const [selSlot, setSelSlot] = useState<number | null>(null);
   const [furnList, setFurnList] = useState<Furniture[]>([]);
   const [slotList, setSlotList] = useState<Slot[]>([]);
+  const [showPlacePicker, setShowPlacePicker] = useState(false);
 
   const load = () => {
     api
@@ -302,7 +304,6 @@ export default function ItemPage({
     }
   };
 
-  const locNames = tree ? locNameMap(tree) : {};
   // Live-Vorschau des Garantie-Ablaufs waehrend der Bearbeitung
   const wmPreview = parseInt(warrantyMonths, 10);
   const editExpires =
@@ -362,6 +363,30 @@ export default function ItemPage({
           >
             ↩️ Zurück — wieder im Haus
           </button>
+      {showPlacePicker && (
+        <HybridPlacePicker
+          tree={tree}
+          onSelect={(p) => {
+            setSelLoc(p.kind === 'location' ? p.id : null);
+            setSelFur(p.kind === 'furniture' ? p.id : null);
+            setSelSlot(p.kind === 'slot' ? p.id : null);
+            setShowPlacePicker(false);
+          }}
+          onClose={() => setShowPlacePicker(false)}
+        />
+      )}
+      {showPlacePicker && (
+        <HybridPlacePicker
+          tree={tree}
+          onSelect={(p) => {
+            setSelLoc(p.kind === 'location' ? p.id : null);
+            setSelFur(p.kind === 'furniture' ? p.id : null);
+            setSelSlot(p.kind === 'slot' ? p.id : null);
+            setShowPlacePicker(false);
+          }}
+          onClose={() => setShowPlacePicker(false)}
+        />
+      )}
         </div>
       )}
 
@@ -577,54 +602,25 @@ export default function ItemPage({
             <p className="mb-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
               📍 Lagerort {item.path_str && <span className="font-normal text-slate-500 dark:text-slate-400">· aktuell: {item.path_str}</span>}
             </p>
-            <div className="space-y-3">
-              <Field label="Ort / Raum">
-                <select
-                  className={inputCls}
-                  value={selLoc ?? ""}
-                  onChange={(e) => {
-                    setSelLoc(e.target.value ? Number(e.target.value) : null);
-                    setSelFur(null);
-                    setSelSlot(null);
-                  }}
-                >
-                  <option value="">— Ort wählen —</option>
-                  {tree && flatLocs(tree).map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
-                </select>
-              </Field>
-              {selLoc != null && (
-                <Field label="Möbel (optional)">
-                  <select
-                    className={inputCls}
-                    value={selFur ?? ""}
-                    onChange={(e) => {
-                      setSelFur(e.target.value ? Number(e.target.value) : null);
-                      setSelSlot(null);
-                    }}
-                  >
-                    <option value="">— direkt am Ort —</option>
-                    {furnList.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {f.name}
-                        {f.location_id !== selLoc ? ` (${locNames[Number(f.location_id)] ?? "?"})` : ""}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
+            <button
+              type="button"
+              onClick={() => setShowPlacePicker(true)}
+              className="w-full rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 px-4 py-3 text-left hover:border-vault-700 dark:hover:border-sky-500 transition"
+            >
+              {selLoc || selFur || selSlot ? (
+                <span className="font-medium text-slate-900 dark:text-slate-100">
+                  {[
+                    tree && findPath(tree, selLoc),
+                    selFur && furnList.find((f) => f.id === selFur)?.name,
+                    selSlot && slotList.find((s) => s.id === selSlot)?.name,
+                  ]
+                    .filter(Boolean)
+                    .join(" > ")}
+                </span>
+              ) : (
+                <span className="text-slate-500 dark:text-slate-400">📍 Ort auswählen …</span>
               )}
-              {selFur != null && (
-                <Field label="Fach / Schublade (optional)">
-                  <select
-                    className={inputCls}
-                    value={selSlot ?? ""}
-                    onChange={(e) => setSelSlot(e.target.value ? Number(e.target.value) : null)}
-                  >
-                    <option value="">— ohne Fach: direkt am Möbel —</option>
-                    {flatSlots(slotList).map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-                  </select>
-                </Field>
-              )}
-            </div>
+            </button>
           </div>
           <Field label="Notizen">
             <textarea className={inputCls} rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
@@ -860,62 +856,24 @@ function subtreeIds(nodes: LocationTree[], rootId: number): number[] {
   return ids;
 }
 
-function locNameMap(nodes: LocationTree[], acc: Record<number, string> = {}): Record<number, string> {
-  for (const n of nodes) {
-    acc[n.id] = n.name;
-    locNameMap(n.children ?? [], acc);
-  }
-  return acc;
-}
 
-function flatLocs(nodes: LocationTree[], depth = 0): { id: number; label: string }[] {
-  return nodes.flatMap((n) => [
-    { id: n.id, label: `${"— ".repeat(depth)}${n.name}` },
-    ...flatLocs(n.children ?? [], depth + 1),
-  ]);
-}
 
-function flatSlots(slots: Slot[]): { id: number; label: string }[] {
-  // Baumreihenfolge statt Rasterreihenfolge: Die API liefert Fächer nach
-  // Zeilen-/Spaltenposition (row_index/col_index), was im Dropdown
-  // zufällig wirkt. jetzt: Wurzeln alphabetisch, Unterfächer eingerückt
-  // direkt unter ihrem Elternfach (ebenfalls alphabetisch, numerisch:
-  // "Kiste 2" vor "Kiste 10").
-  const byId = new Map(slots.map((s) => [s.id, s]));
-  const childrenOf = new Map<number, Slot[]>();
-  const roots: Slot[] = [];
-  for (const s of slots) {
-    const pid = s.parent_slot_id;
-    if (pid != null && byId.has(pid)) {
-      const list = childrenOf.get(pid);
-      if (list) list.push(s);
-      else childrenOf.set(pid, [s]);
-    } else {
-      roots.push(s);
+
+/** Findet den Pfad zu einem Ort im Baum */
+function findPath(tree: LocationTree[], locId: number | null): string | null {
+  if (!locId || !tree) return null;
+  
+  function walk(nodes: LocationTree[], path: string[]): string | null {
+    for (const node of nodes) {
+      const currentPath = [...path, node.name];
+      if (node.id === locId) return currentPath.join(" > ");
+      const found = walk(node.children, currentPath);
+      if (found) return found;
     }
+    return null;
   }
-  const alpha = (a: Slot, b: Slot) => a.name.localeCompare(b.name, "de", { numeric: true });
-  const out: { id: number; label: string }[] = [];
-  const visited = new Set<number>();
-  const walk = (list: Slot[], depth: number) => {
-    for (const s of [...list].sort(alpha)) {
-      if (visited.has(s.id)) continue; // Zyklus-Schutz
-      visited.add(s.id);
-      out.push({ id: s.id, label: `${"— ".repeat(depth)}${s.name}` });
-      const kids = childrenOf.get(s.id);
-      if (kids) walk(kids, depth + 1);
-    }
-  };
-  walk(roots, 0);
-  // Auffangnetz: defekte Elternketten (Waisen/Zyklen) dürfen nicht
-  // verschwinden — ans Ende, alphabetisch, als Unterfach eingerückt.
-  if (out.length < slots.length) {
-    const seen = new Set(out.map((o) => o.id));
-    for (const s of [...slots].sort(alpha)) {
-      if (!seen.has(s.id)) out.push({ id: s.id, label: `— ${s.name}` });
-    }
-  }
-  return out;
+  
+  return walk(tree, []);
 }
 
 function Row({ label, value }: { label: string; value: string }) {

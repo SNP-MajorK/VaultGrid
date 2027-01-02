@@ -5,6 +5,7 @@ Selbst gehostetes, lokales Hausinventar-System: erfasse und finde Gegenstände b
 **Features im Überblick:**
 
 - 📍 **Lagerorte als Baum** — Objekte/Räume → Möbel → Fächer/Kartons; Items können auch direkt am Möbel liegen
+- 🎯 **Hybrid-Orts-Picker** — Drei Zonen: Zuletzt verwendet (Chips), Suche, ausklappbarer Baum; auf beiden Seiten (Neu erfassen + Bearbeiten)
 - 📸 **Fotos** — per Kamera oder Galerie erfassen, nachträglich hinzufügen, um 90° drehen, Hintergrund per KI im Browser freistellen (kein Cloud-Upload)
 - 🏷️ **Tags, Attribute & QR-Labels** — Tag-Eingabe mit Autovervollständigung, freie Schlüssel-Wert-Paare (z. B. Spannung), QR-Codes zum Drucken (Dymo) und Scannen
 - ⏳ **Verleih-Verwaltung** — Items als verliehen/in Benutzung markieren; auf einen Blick, was wo unterwegs ist und wohin es zurück gehört
